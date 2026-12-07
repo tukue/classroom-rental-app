@@ -7,3 +7,7 @@ target/
 # Private managed-database credentials
 .env.neon
 .env.neon.test
+
+# Local Windows helper scripts
+.build-java25.bat
+.run-web.bat
