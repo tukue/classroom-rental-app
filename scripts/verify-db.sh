@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the full suite against a disposable database, leaving development data alone.
+# Run the full suite against a isolated database, leaving development data alone.
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."

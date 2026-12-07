@@ -84,7 +84,13 @@ classDiagram
     Classroom "1" <-- "0..*" Booking : classroomId
 ```
 
-`Customer` is a sealed interface permitting `CompanyCustomer` and `IndividualCustomer`. Both implement the same identity/contact contract and can be used polymorphically through that interface. Equipment is a database-backed record, not an enum; the starter catalog contains `PROJECTOR`, `WHITEBOARD`, and `BLACKBOARD`. Classroom and requirement constructors copy equipment into immutable sets. Validation is split between constructors, application services, and database constraints; customer registration validates names and emails in `CustomerService`.
+`Customer` is a sealed interface permitting `CompanyCustomer` and `IndividualCustomer`. Both implement the same identity/contact contract and can be used polymorphically through that interface. Equipment is a database-backed record, not an enum; the starter catalog contains `PROJECTOR` and `WHITEBOARD`. Classroom and requirement constructors copy equipment into immutable sets. Validation is split between constructors, application services, and database constraints; customer registration validates names and emails in `CustomerService`.
+
+### Extending the equipment catalog — future feature
+
+The catalog is read from the `equipment` table, so new equipment types can be introduced as data without adding enum constants or changing the domain classes. The planned **Add equipment** form will accept one name, validate and normalize it, reject duplicate names, and save a new equipment record through an application service and JDBC repository. It will then refresh the existing classroom and booking equipment suggestions.
+
+Adding a catalog entry does not assign that equipment to every room. Users will select it when creating or editing a classroom; availability searches and booking validation will use the saved classroom-equipment relationships. This is a documented future feature; the current web app only lists and selects existing catalog entries. See the [future equipment feature](spring-boot-migration-plan.md#future-feature--add-equipment-through-the-web-ui).
 
 ## Services, controllers, and persistence
 
@@ -268,6 +274,6 @@ JDBC implementations use prepared statements and try-with-resources. Booking wri
 
 ## Verification
 
-Run `bash scripts/verify-db.sh` with Java 25, Maven, Docker, and Docker Compose installed. It uses a disposable PostgreSQL database and runs the complete test suite with the unchanged 90% line-coverage gate. Service tests exercise scoped repository routing, stream cutoff filtering, mixed offsets, stable tie ordering, and empty results. Integration tests check repository-level scope isolation, cutoff boundaries, distant future bookings, persistence, constraints, and all three console schedule views.
+Run `bash scripts/verify-db.sh` with Java 25, Maven, Docker, and Docker Compose installed. It uses a isolated PostgreSQL database and runs the complete test suite with the unchanged 90% line-coverage gate. Service tests exercise scoped repository routing, stream cutoff filtering, mixed offsets, stable tie ordering, and empty results. Integration tests check repository-level scope isolation, cutoff boundaries, distant future bookings, persistence, constraints, and all three console schedule views.
 
 Valid test fixtures use minute precision without seconds: console input selects a date followed by start and end times on that date, while domain/JDBC fixtures retain full timestamps and their timezone offset. Console tests also check the `Europe/Stockholm` input prompts. Deliberate second/sub-second values are limited to rejection, cutoff-boundary, and display-precision tests; database precision is preserved.

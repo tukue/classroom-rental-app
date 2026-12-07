@@ -19,6 +19,7 @@ Booking creation validates the selected customer and room, checks room requireme
 - [Feature-by-feature implementation plan](docs/implementation-plan.md)
 - [Gradual Spring Boot web application plan](docs/spring-boot-migration-plan.md)
 - [Separate pre-deployment TypeScript migration task](docs/spring-boot-migration-plan.md#separate-pre-deployment-task--typescript-frontend-migration)
+- [Future feature: add equipment through the web UI](docs/spring-boot-migration-plan.md#future-feature--add-equipment-through-the-web-ui)
 - [Prioritized improvements and their impact](IMPROVEMENTS.md)
 
 ## Implementation assessment
@@ -102,7 +103,7 @@ This test uses the application's connection factory and checks that PostgreSQL a
 
 A successful connection smoke test confirms connectivity and SQL execution; it does not replace the full persistence/integration suite.
 
-The shared training database is for normal app workflows. Integration tests modify and delete fixtures and expect a known demonstration inventory: run `bash scripts/verify-db.sh` for an isolated local test database, or use a separate disposable Neon test branch/database. Never run the integration suite against the shared training database. The active `.env` selects Neon. For local Docker, restore the local settings from `.env.example` and unset `JDBC_URL` in the shell before starting the local app. Do not start Docker Compose with the Neon settings in `.env`.
+The shared training database is for normal app workflows. Integration tests modify and delete fixtures and expect a known demonstration inventory: run `bash scripts/verify-db.sh` for an isolated local test database, or use a separate isolated Neon test branch/database. Never run the integration suite against the shared training database. The active `.env` selects Neon. For local Docker, restore the local settings from `.env.example` and unset `JDBC_URL` in the shell before starting the local app. Do not start Docker Compose with the Neon settings in `.env`.
 
 Provider references: [Neon connections](https://neon.com/docs/connect/connect-from-any-app), [database branches](https://neon.com/docs/manage/branches), and [JDBC TLS configuration](https://jdbc.postgresql.org/documentation/ssl/).
 
@@ -145,12 +146,13 @@ The local PostgreSQL port comes from `POSTGRES_PORT` in `.env`; `.env.example` u
 
 ## Run the web app
 
-With PostgreSQL running and the same environment as the console (see **Run locally**), start Spring Boot:
+Normal Spring Boot startup reads the managed database settings from the private project `.env`. Set `JDBC_URL`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` there, then start with Java 25 configured:
 
 ```bash
-set -a && source .env && set +a
 mvn spring-boot:run
 ```
+
+The JDBC URL may be shell-quoted in `.env`; the web configuration removes the surrounding quotes. Process environment variables override the file. Missing settings stop startup instead of falling back to local PostgreSQL. Local web runs must supply an explicit local JDBC URL.
 
 To use the configured managed Neon database for the web app, run:
 
@@ -158,7 +160,7 @@ To use the configured managed Neon database for the web app, run:
 bash scripts/run-web-neon.sh
 ```
 
-This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher. Normal web actions write to the configured managed database; startup applies the schema and pending catalog seeds there. Verification scripts continue to use separate disposable PostgreSQL databases. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
+This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher. Normal web actions write to the configured managed database; startup applies the schema and pending catalog seeds there. Verification scripts continue to use separate isolated PostgreSQL databases. The browser runner disables the private file import and supplies its isolated JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
 
 Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The schema is initialized before the server accepts requests.
 
@@ -174,7 +176,7 @@ mvn exec:java                                                   # console (Main)
 java -jar target/classroom-booking-system-1.0.0-SNAPSHOT-web.jar    # web (Spring Boot)
 ```
 
-The classroom and booking forms list equipment from `/api/equipment`, including **BLACKBOARD**, **PROJECTOR**, and **WHITEBOARD**. Enter multiple names separated by commas. The blackboard catalog addition applies once on startup, including on an already-initialized database. Assign it to a classroom through **Edit** before searching for rooms that require a blackboard; existing room equipment is preserved.
+The classroom and booking forms list the existing equipment catalog from `/api/equipment`, including **PROJECTOR** and **WHITEBOARD**. Enter multiple names separated by commas. Adding new equipment through the web UI is recorded as a future feature.
 
 Classroom rows offer **Edit**, **Book**, and **Delete** actions. Edit pre-fills the classroom form and retains entered values if saving fails. Schedules use numbered customer/classroom dropdowns instead of UUID inputs and display the same numbers with their names in the results. All web booking input and schedule times use `Europe/Stockholm`, even when the browser is in another timezone. Skipped and repeated daylight-saving times are rejected with an explanation.
 
@@ -234,7 +236,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-07, after phase 3 workflows, equipment catalog, and review fixes): **179 tests passed, 1 connection smoke test skipped, 91.88% line coverage** using `bash scripts/verify-db.sh` with isolated PostgreSQL and `-Ddb.integration=true`. The 90% threshold is unchanged. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) covering every REST endpoint, success and error paths, plus the existing console, domain, service, and PostgreSQL integration tests.
+Latest full verification (2026-12-07, after phase 3 review fixes and managed JDBC configuration): **191 tests passed, 1 connection smoke test skipped, 92.03% line coverage** using `bash scripts/verify-db.sh` with isolated PostgreSQL and `-Ddb.integration=true`. The 90% threshold is unchanged. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) covering every REST endpoint, success and error paths, plus the existing console, domain, service, and PostgreSQL integration tests.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 
@@ -250,7 +252,7 @@ Run the browser booking script checks with Node.js (no database required):
 node scripts/test-web-booking.cjs
 ```
 
-For real Chromium checks against a disposable PostgreSQL database:
+For real Chromium checks against a isolated PostgreSQL database:
 
 ```bash
 # Set WEB_BROWSER_BIN if Chromium is not on PATH or in the Playwright browser cache.

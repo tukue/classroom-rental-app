@@ -95,6 +95,10 @@ public final class JdbcCustomerRepository implements CustomerRepository {
                 throw new IllegalArgumentException("Customer was not found.");
             }
         } catch (SQLException exception) {
+            if ("23505".equals(exception.getSQLState())) {
+                throw new IllegalArgumentException(
+                        "An account with that email already exists.", exception);
+            }
             throw persistenceFailure("Customer could not be updated. Please try again.", exception);
         }
     }
@@ -133,7 +137,7 @@ public final class JdbcCustomerRepository implements CustomerRepository {
     }
 
     private PersistenceException persistenceFailure(String userMessage, SQLException cause) {
-        LOGGER.log(Level.FINE, userMessage, cause);
+        LOGGER.log(Level.WARNING, userMessage, cause);
         return new PersistenceException(userMessage, cause);
     }
 }

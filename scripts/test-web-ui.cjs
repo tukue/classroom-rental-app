@@ -1,4 +1,4 @@
-// Real Chromium smoke test. Run through verify-web-ui.sh against disposable PostgreSQL.
+// Real Chromium smoke test. Run through verify-web-ui.sh against isolated PostgreSQL.
 const assert = require('node:assert/strict');
 const {spawn} = require('node:child_process');
 const {mkdtempSync, rmSync, writeFileSync} = require('node:fs');
@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const base = process.env.WEB_SMOKE_URL;
 if (!base || !['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) {
-  throw new Error('Set WEB_SMOKE_URL to the disposable test app on localhost.');
+  throw new Error('Set WEB_SMOKE_URL to the isolated test app on localhost.');
 }
 const executable = process.env.WEB_BROWSER_BIN;
 if (!executable) throw new Error('Set WEB_BROWSER_BIN to a Chromium executable.');
@@ -123,10 +123,10 @@ async function run() {
 
   await nav('classrooms');
   await waitText('#r-list', 'Training Room 01');
-  await waitText('#r-equipment-hint', 'BLACKBOARD');
+  await waitText('#r-equipment-hint', 'WHITEBOARD');
   await fill('#r-name', 'Training Room 21');
   await fill('#r-cap', '16');
-  await fill('#r-eq', 'PROJECTOR, BLACKBOARD');
+  await fill('#r-eq', 'PROJECTOR, WHITEBOARD');
   await fill('#r-acc', 'true');
   await click('#r-submit');
   await waitText('#r-list', 'Training Room 21');
@@ -147,7 +147,7 @@ async function run() {
   console.log('PASS classroom create/edit/delete');
 
   await click('[aria-label="Book Training Room 21"]');
-  await fill('#s-eq', 'BLACKBOARD');
+  await fill('#s-eq', 'WHITEBOARD');
   await fill('#s-start', '2027-03-10T09:00');
   await fill('#s-end', '2027-03-10T10:00');
   await click('#s-submit');

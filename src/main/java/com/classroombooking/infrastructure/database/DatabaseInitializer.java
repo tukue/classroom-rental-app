@@ -25,24 +25,20 @@ public final class DatabaseInitializer {
             connection.setAutoCommit(false);
             try {
                 executeScript(connection, "/db/schema.sql");
-                applySeed(connection, "demonstration-inventory", "/db/seed.sql");
-                // A separate marker also upgrades databases whose demonstration seed already ran.
-                applySeed(connection, "blackboard-equipment", "/db/blackboard-equipment.sql");
+                try (Statement statement = connection.createStatement()) {
+                    // The marker and seed commit together, including on concurrent startup.
+                    int inserted = statement.executeUpdate("""
+                            INSERT INTO applied_database_seeds (name) VALUES ('demonstration-inventory')
+                            ON CONFLICT DO NOTHING
+                            """);
+                    if (inserted == 1) {
+                        executeScript(connection, "/db/seed.sql");
+                    }
+                }
                 connection.commit();
             } catch (SQLException | IOException exception) {
                 connection.rollback();
                 throw exception;
-            }
-        }
-    }
-
-    private void applySeed(Connection connection, String name, String resourcePath)
-            throws SQLException, IOException {
-        try (var marker = connection.prepareStatement(
-                "INSERT INTO applied_database_seeds (name) VALUES (?) ON CONFLICT DO NOTHING")) {
-            marker.setString(1, name);
-            if (marker.executeUpdate() == 1) {
-                executeScript(connection, resourcePath);
             }
         }
     }

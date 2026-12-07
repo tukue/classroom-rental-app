@@ -108,29 +108,6 @@ class DatabaseIntegrationTest {
     }
 
     @Test
-    void blackboardCatalogUpgradeIsRepeatableOnAnAlreadySeededDatabase() throws Exception {
-        DatabaseManager databaseManager = DatabaseManager.getInstance();
-        DatabaseInitializer initializer = new DatabaseInitializer(databaseManager);
-        initializer.initialize();
-        var rooms = new JdbcClassroomRepository(databaseManager);
-        var originalRooms = rooms.findAll();
-        // Recreate the previous catalog while keeping the original inventory marker.
-        try (var connection = databaseManager.openConnection(); var statement = connection.createStatement()) {
-            statement.executeUpdate("DELETE FROM equipment WHERE name = 'BLACKBOARD'");
-            statement.executeUpdate("DELETE FROM applied_database_seeds WHERE name = 'blackboard-equipment'");
-        }
-
-        initializer.initialize();
-        initializer.initialize();
-
-        var catalog = new JdbcEquipmentRepository(databaseManager).findAll();
-        assertEquals(1, catalog.stream().filter(item -> item.name().equals("BLACKBOARD")).count());
-        assertTrue(catalog.stream().anyMatch(item -> item.name().equals("PROJECTOR")));
-        assertTrue(catalog.stream().anyMatch(item -> item.name().equals("WHITEBOARD")));
-        assertEquals(originalRooms, rooms.findAll());
-    }
-
-    @Test
     void relationalConstraintsLinkBookingsAndRejectOverlappingRoomTimes() throws Exception {
         DatabaseManager databaseManager = DatabaseManager.getInstance();
         new DatabaseInitializer(databaseManager).initialize();
@@ -218,6 +195,30 @@ class DatabaseIntegrationTest {
             } finally {
                 connection.rollback();
             }
+        }
+    }
+
+    @Test
+    void updatingCustomerToAnExistingEmailIsRejectedWithoutChangingEitherCustomer() throws Exception {
+        DatabaseManager databaseManager = DatabaseManager.getInstance();
+        new DatabaseInitializer(databaseManager).initialize();
+        CustomerRepository repository = new JdbcCustomerRepository(databaseManager);
+        String suffix = UUID.randomUUID().toString();
+        Customer alice = new IndividualCustomer(UUID.randomUUID(), "Alice", "alice-" + suffix + "@example.test");
+        Customer bob = new IndividualCustomer(UUID.randomUUID(), "Bob", "bob-" + suffix + "@example.test");
+        repository.save(alice);
+        try {
+            repository.save(bob);
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> repository.update(new IndividualCustomer(bob.id(), "Bob updated", alice.email())));
+
+            assertEquals("An account with that email already exists.", error.getMessage());
+            assertEquals("23505", assertInstanceOf(SQLException.class, error.getCause()).getSQLState());
+            assertEquals(alice, repository.findById(alice.id()).orElseThrow());
+            assertEquals(bob, repository.findById(bob.id()).orElseThrow());
+        } finally {
+            repository.deleteById(bob.id());
+            repository.deleteById(alice.id());
         }
     }
 

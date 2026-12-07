@@ -261,14 +261,14 @@ test('filtered availability keeps full-directory classroom number in confirmatio
   assert.match(app.element('booking-confirmation').textContent, /Customer nr: 1 — Alice/);
 });
 
-test('equipment suggestions expose blackboard and match both form hints', async () => {
+test('equipment suggestions expose whiteboard and match both form hints', async () => {
   const app = setup({onRequest: async url => {
     if (url === '/api/equipment') return {ok:true,status:200,json:async () => [
-      {id:'blackboard',name:'BLACKBOARD'}, {id:'projector',name:'PROJECTOR'}]};
+      {id:'whiteboard',name:'WHITEBOARD'}, {id:'projector',name:'PROJECTOR'}]};
   }});
   await tick();
-  assert.match(app.element('equipment-options').innerHTML, /value="BLACKBOARD"/);
-  assert.match(app.element('r-equipment-hint').textContent, /BLACKBOARD, PROJECTOR/);
+  assert.match(app.element('equipment-options').innerHTML, /value="WHITEBOARD"/);
+  assert.match(app.element('r-equipment-hint').textContent, /PROJECTOR, WHITEBOARD/);
   assert.equal(app.element('r-equipment-hint').textContent, app.element('s-equipment-hint').textContent);
 });
 
@@ -277,14 +277,14 @@ test('equipment catalog failure offers a working retry', async () => {
   const app = setup({onRequest: async url => {
     if (url === '/api/equipment') {
       if (++requests === 1) return {ok:false,json:async () => ({error:'Unavailable'})};
-      return {ok:true,status:200,json:async () => [{id:'blackboard',name:'BLACKBOARD'}]};
+      return {ok:true,status:200,json:async () => [{id:'whiteboard',name:'WHITEBOARD'}]};
     }
   }});
   await tick();
   assert.equal(app.element('equipment-retry').hidden, false);
   await app.context.loadEquipmentCatalog();
   assert.equal(app.element('equipment-retry').hidden, true);
-  assert.match(app.element('s-equipment-hint').textContent, /BLACKBOARD/);
+  assert.match(app.element('s-equipment-hint').textContent, /WHITEBOARD/);
 });
 
 test('empty availability leaves no room selected for booking', async () => {

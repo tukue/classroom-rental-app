@@ -3,6 +3,7 @@ package com.classroombooking.infrastructure.database;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Objects;
 
 /** Singleton JDBC connection factory; each call creates a separately managed connection. */
 public final class DatabaseManager implements ConnectionFactory {
@@ -12,8 +13,9 @@ public final class DatabaseManager implements ConnectionFactory {
         this(DatabaseConfig.fromEnvironment());
     }
 
-    DatabaseManager(DatabaseConfig config) {
-        this.config = config;
+    /** Creates an explicitly configured factory, also used by the Spring-managed web runtime. */
+    public DatabaseManager(DatabaseConfig config) {
+        this.config = Objects.requireNonNull(config);
     }
 
     /** Returns the single application-level connection factory instance. */
