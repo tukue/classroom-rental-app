@@ -2,7 +2,6 @@ package com.classroombooking.web.controller;
 
 import com.classroombooking.application.classroom.ClassroomService;
 import com.classroombooking.domain.model.Classroom;
-import com.classroombooking.domain.model.Equipment;
 import com.classroombooking.web.dto.Dtos.ClassroomRequest;
 import java.util.List;
 import java.util.Map;

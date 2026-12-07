@@ -4,7 +4,7 @@ import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
 import com.classroombooking.application.roomsearch.RoomSearchService;
 import com.classroombooking.domain.model.Classroom;
 import com.classroombooking.domain.model.RoomRequirements;
-import com.classroombooking.web.dto.Dtos.SearchRequest;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,8 +38,8 @@ public class RoomSearchController {
                 minCapacity, equipment, accessible);
         List<Classroom> rooms = roomSearchService.findAvailableRooms(
                 requirements,
-                java.time.OffsetDateTime.parse(startsAt),
-                java.time.OffsetDateTime.parse(endsAt));
+                OffsetDateTime.parse(startsAt),
+                OffsetDateTime.parse(endsAt));
         return rooms.stream().map(room -> Map.<String, Object>of(
                 "id", room.id(),
                 "name", room.name(),

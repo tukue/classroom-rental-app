@@ -6,7 +6,6 @@ import com.classroombooking.domain.model.Booking;
 import com.classroombooking.domain.model.BookingRequest;
 import com.classroombooking.domain.model.RoomRequirements;
 import com.classroombooking.web.dto.Dtos.CreateBookingRequest;
-import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;

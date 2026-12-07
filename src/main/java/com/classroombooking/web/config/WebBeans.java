@@ -16,9 +16,9 @@ import com.classroombooking.infrastructure.persistence.JdbcClassroomRepository;
 import com.classroombooking.infrastructure.persistence.JdbcCustomerRepository;
 import com.classroombooking.infrastructure.persistence.JdbcEquipmentRepository;
 import java.time.Clock;
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.boot.CommandLineRunner;
 
 /** Wires the existing console-era services and JDBC repositories as Spring beans. */
 @Configuration

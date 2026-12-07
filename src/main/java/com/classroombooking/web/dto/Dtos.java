@@ -17,11 +17,6 @@ public final class Dtos {
                                    List<String> equipment, boolean accessible) {
     }
 
-    public record SearchRequest(int minCapacity, boolean accessible,
-                                List<String> equipment,
-                                OffsetDateTime startsAt, OffsetDateTime endsAt) {
-    }
-
     public record CreateBookingRequest(UUID customerId, UUID classroomId,
                                        String bookingUserName, String bookingUserEmail,
                                        OffsetDateTime startsAt, OffsetDateTime endsAt,

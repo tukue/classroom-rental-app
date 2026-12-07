@@ -242,17 +242,22 @@ async function searchRooms() {
     if (eq) params.set('equipment', eq);
     searchResults = await api('/api/rooms/search?' + params);
     $('s-list').innerHTML = searchResults.length
-      ? searchResults.map(r => `<tr><td>${esc(r.name)}</td><td>${r.seatingCapacity}</td>
+      ? searchResults.map((r, i) => `<tr><td>${esc(r.name)}</td><td>${r.seatingCapacity}</td>
           <td>${r.accessible ? 'Yes' : 'No'}</td><td>${r.equipment.map(esc).join(', ')}</td>
-          <td><button class="action" style="margin:0;padding:.35rem .8rem" onclick="pickRoom('${r.id}','${esc(r.name)}')">Book</button></td></tr>`).join('')
+          <td><button class="action" style="margin:0;padding:.35rem .8rem" onclick="pickRoom(${i})">Book</button></td></tr>`).join('')
       : '<tr><td colspan="5" class="muted">No available rooms for that slot.</td></tr>';
   } catch (e) { show('s-msg', e.message, false); }
 }
-async function pickRoom(id, name) {
+function pickRoom(index) {
+  const room = searchResults[index];
+  if (!room) return;
   $('book-card').style.display = 'block';
-  $('b-room-id').value = id;
-  $('b-room').textContent = name;
+  $('b-room-id').value = room.id;
+  $('b-room').textContent = room.name;
   hide('b-msg');
+  loadBookingCustomers();
+}
+async function loadBookingCustomers() {
   try {
     const customers = await api('/api/customers');
     $('b-customer').innerHTML = customers.length
