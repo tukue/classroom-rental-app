@@ -17,31 +17,33 @@ The project already has a working web application structure. Continue improving 
 | Tests | Domain, service, console, JDBC integration tests and repository-mocked `WebApiTest` | Exercise HTTP-to-database behavior and browser flows |
 | Build | Java 25, Maven, Spring Boot plugin with a separate web artifact | Verify launch/package commands and CI coverage for both entry points |
 
-Phase 2 validation is implemented and verified. On 2026-12-07, `bash scripts/verify-db.sh` completed successfully against disposable PostgreSQL: 167 tests run, 166 passed, 1 intentionally skipped connection test, and 91.59% line coverage. All 58 MockMvc web tests passed and both artifacts packaged. Browser workflow and startup acceptance checks in phase 1 remain separate from this automated verification.
+Phases **1–3 are complete and verified**. Latest full verification (2026-12-07): `bash scripts/verify-db.sh` passed against disposable PostgreSQL with 180 tests run, 179 passed, 1 intentionally skipped connection test, and 91.88% line coverage. All 62 MockMvc tests, 21 frontend checks, and the real Chromium workflow checks passed. The managed JDBC connection also passed a separate server-enforced read-only test.
 
 ## Phase 1 — Confirm and stabilize the existing baseline
 
-Status: web foundation implemented; acceptance verification remains.
+Status: **complete and verified (2026-12-07)**.
 
-- Review the existing uncommitted changes before making a baseline commit.
-- Run the existing tests and isolated PostgreSQL verification script.
-- Start the web app with a disposable database and smoke-test each existing endpoint and UI tab.
-- Verify both entry points and packaged launch instructions; correct any unsupported console JAR command.
-- Record reproducible commands and actual results in the README.
+Verification evidence: console startup and workflows passed the unit/PostgreSQL integration suite; the packaged web app started against disposable PostgreSQL and passed the browser walkthrough across all four tabs. Packaging and the 90% coverage gate passed. README launch instructions now use `mvn exec:java` for the console and the executable `web` JAR for Spring Boot.
+
+- [x] Review the existing uncommitted changes before making a baseline commit.
+- [x] Run the existing tests and isolated PostgreSQL verification script.
+- [x] Start the web app with a disposable database and smoke-test each existing endpoint and UI tab.
+- [x] Verify both entry points and packaged launch instructions; correct any unsupported console JAR command.
+- [x] Record reproducible commands and actual results in the README.
 
 **Done when:** the console and web app start, existing workflows pass, the isolated database suite passes, and full verification meets the existing 90% line coverage threshold.
 
 ## Phase 2 — Complete API input validation and error handling
 
-Status: implemented and verified (2026-12-07).
+Status: **complete and verified (2026-12-07)**.
 
-- Finish Bean Validation on customer, classroom, and booking request DTOs and apply `@Valid` consistently on POST/PUT bodies.
-- Require names, valid customer/booking-user emails, booking IDs and timestamps, positive classroom capacity, and nonblank equipment list elements. Validate customer type without losing currently supported case handling.
-- Keep equipment and comments optional. Preserve the existing booking convention that omitted or zero `minCapacity` means 1, unless deliberately changing and documenting the API contract; reject negative values.
-- Return the existing `{"error":"..."}` shape for malformed JSON, invalid UUIDs/timestamps, incorrect parameter types, missing required parameters, and DTO violations. Aggregate multiple validation messages deterministically.
-- Retain domain/service checks for time ordering, registered customers/equipment, room suitability, and availability so console behavior remains protected.
-- Return safe persistence errors to clients and log diagnostic details on the server. Keep booking conflicts as HTTP 409.
-- Add MockMvc cases for absent/null fields, blank values, invalid emails, equipment elements, malformed bodies, query/path conversion errors, invalid ranges, and valid optional-field defaults. Assert rejected input does not trigger persistence writes.
+- [x] Finish Bean Validation on customer, classroom, and booking request DTOs and apply `@Valid` consistently on POST/PUT bodies.
+- [x] Require names, valid customer/booking-user emails, booking IDs and timestamps, positive classroom capacity, and nonblank equipment list elements. Validate customer type without losing currently supported case handling.
+- [x] Keep equipment and comments optional. Preserve the existing booking convention that omitted or zero `minCapacity` means 1, unless deliberately changing and documenting the API contract; reject negative values.
+- [x] Return the existing `{"error":"..."}` shape for malformed JSON, invalid UUIDs/timestamps, incorrect parameter types, missing required parameters, and DTO violations. Aggregate multiple validation messages deterministically.
+- [x] Retain domain/service checks for time ordering, registered customers/equipment, room suitability, and availability so console behavior remains protected.
+- [x] Return safe persistence errors to clients and log diagnostic details on the server. Keep booking conflicts as HTTP 409.
+- [x] Add MockMvc cases for absent/null fields, blank values, invalid emails, equipment elements, malformed bodies, query/path conversion errors, invalid ranges, and valid optional-field defaults. Assert rejected input does not trigger persistence writes.
 
 **Done when:** invalid requests consistently return JSON HTTP 400, valid requests retain their behavior, booking conflicts return 409, and relevant web/domain/console regression tests pass. Do not mark this phase complete based only on annotations being present.
 
@@ -49,13 +51,13 @@ Status: implemented and verified (2026-12-07).
 
 Status: **complete and verified (2026-12-07)**. Customer/classroom numbers are UI list numbers; UUIDs stay internal. Permanent reference numbers would be a separate database change. The requested BLACKBOARD equipment catalog entry and discoverable equipment lists are included. Depends on phase 2.
 
-- Replace controller response maps with explicit response DTOs, retaining field names and status codes consumed by the UI.
-- Define how missing classroom resources and deletion of booked classrooms are reported, then implement and test the agreed HTTP behavior.
-- Keep the existing static frontend; extract JavaScript/styles into separate assets when it improves maintainability.
-- Verify customer registration, classroom management, search → selection → booking, and each schedule scope in the browser.
-- Add loading/empty/error states, retain form values after failures, and prevent accidental repeated submissions.
-- Display booking times consistently in `Europe/Stockholm`; send offset-bearing API timestamps and handle daylight-saving transitions explicitly.
-- Check labels, keyboard navigation, focus after errors, and narrow-screen layout.
+- [x] Replace controller response maps with explicit response DTOs, retaining field names and status codes consumed by the UI.
+- [x] Define how missing classroom resources and deletion of booked classrooms are reported, then implement and test the agreed HTTP behavior.
+- [x] Keep the existing static frontend; extract JavaScript/styles into separate assets when it improves maintainability.
+- [x] Verify customer registration, classroom management, search → selection → booking, and each schedule scope in the browser.
+- [x] Add loading/empty/error states, retain form values after failures, and prevent accidental repeated submissions.
+- [x] Display booking times consistently in `Europe/Stockholm`; send offset-bearing API timestamps and handle daylight-saving transitions explicitly.
+- [x] Check labels, keyboard navigation, focus after errors, and narrow-screen layout.
 
 Implementation evidence (2026-12-07):
 
