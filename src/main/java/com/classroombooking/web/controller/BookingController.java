@@ -7,6 +7,7 @@ import com.classroombooking.domain.model.BookingRequest;
 import com.classroombooking.domain.model.RoomRequirements;
 import com.classroombooking.web.dto.Dtos.CreateBookingRequest;
 import java.util.Map;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,9 +31,9 @@ public class BookingController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> create(@RequestBody CreateBookingRequest request) {
+    public Map<String, Object> create(@Valid @RequestBody CreateBookingRequest request) {
         RoomRequirements requirements = requirementsFactory.create(
-                request.minCapacity() <= 0 ? 1 : request.minCapacity(),
+                request.minCapacity() == 0 ? 1 : request.minCapacity(),
                 request.equipment() == null ? null : String.join(",", request.equipment()),
                 request.accessible());
         BookingRequest bookingRequest = new BookingRequest(

@@ -1,7 +1,6 @@
 package com.classroombooking.domain.model;
 
 import java.time.OffsetDateTime;
-import java.util.Objects;
 import java.util.UUID;
 
 /** Validated request to reserve a selected classroom for a customer. */
@@ -9,11 +8,21 @@ public record BookingRequest(UUID customerId, String bookingUserName, String boo
                              UUID classroomId, OffsetDateTime startsAt, OffsetDateTime endsAt,
                              RoomRequirements requirements, String comments) {
     public BookingRequest {
-        Objects.requireNonNull(customerId, "customerId");
-        Objects.requireNonNull(classroomId, "classroomId");
-        Objects.requireNonNull(startsAt, "startsAt");
-        Objects.requireNonNull(endsAt, "endsAt");
-        Objects.requireNonNull(requirements, "requirements");
+        if (customerId == null) {
+            throw new IllegalArgumentException("customerId is required.");
+        }
+        if (classroomId == null) {
+            throw new IllegalArgumentException("classroomId is required.");
+        }
+        if (startsAt == null) {
+            throw new IllegalArgumentException("startsAt is required.");
+        }
+        if (endsAt == null) {
+            throw new IllegalArgumentException("endsAt is required.");
+        }
+        if (requirements == null) {
+            throw new IllegalArgumentException("requirements is required.");
+        }
         bookingUserName = requireText(bookingUserName, "Booking user name");
         bookingUserEmail = requireText(bookingUserEmail, "Booking user email");
         if (!startsAt.isBefore(endsAt)) {

@@ -5,6 +5,8 @@ import com.classroombooking.domain.model.Customer;
 import com.classroombooking.web.dto.Dtos.RegisterCustomerRequest;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,8 +35,8 @@ public class CustomerController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> register(@RequestBody RegisterCustomerRequest request) {
-        Customer customer = switch (request.type() == null ? "" : request.type().toUpperCase()) {
+    public Map<String, Object> register(@Valid @RequestBody RegisterCustomerRequest request) {
+        Customer customer = switch (request.type() == null ? "" : request.type().toUpperCase(Locale.ROOT)) {
             case "COMPANY" -> customerService.registerCompany(request.name(), request.email());
             case "INDIVIDUAL" -> customerService.registerIndividual(request.name(), request.email());
             default -> throw new IllegalArgumentException("type must be COMPANY or INDIVIDUAL.");

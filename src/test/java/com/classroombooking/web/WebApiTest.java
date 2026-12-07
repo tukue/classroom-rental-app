@@ -19,6 +19,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import java.util.stream.Stream;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.classroombooking.application.persistence.PersistenceException;
+import static org.mockito.Mockito.verifyNoInteractions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -86,7 +93,7 @@ class WebApiTest {
     void listsCustomers() throws Exception {
         when(customerRepository.findAll()).thenReturn(List.of(
                 new CompanyCustomer(UUID.randomUUID(), "Acme Ltd", "acme@example.test"),
-                new IndividualCustomer(UUID.randomUUID(), "Pat", "pat@example.test")));
+                new IndividualCustomer(UUID.randomUUID(), "Alice", "alice@example.test")));
 
         mockMvc.perform(get("/api/customers"))
                 .andExpect(status().isOk())
@@ -113,7 +120,7 @@ class WebApiTest {
 
         mockMvc.perform(post("/api/customers")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"INDIVIDUAL\",\"name\":\"Pat\",\"email\":\"p@example.test\"}"))
+                        .content("{\"type\":\"INDIVIDUAL\",\"name\":\"Alice\",\"email\":\"alice@example.test\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.type").value("INDIVIDUAL"));
     }
@@ -133,7 +140,7 @@ class WebApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"COMPANY\",\"name\":\"  \",\"email\":\"a@example.test\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Company name must not be blank."));
+                .andExpect(jsonPath("$.error").value("Customer name must not be blank."));
     }
 
     @Test
@@ -298,7 +305,7 @@ class WebApiTest {
         UUID customerId = UUID.randomUUID();
         Classroom tiny = new Classroom(UUID.randomUUID(), "Tiny", 2, Set.of(WHITEBOARD), false);
         when(customerRepository.findById(customerId))
-                .thenReturn(Optional.of(new IndividualCustomer(customerId, "Pat", "p@example.test")));
+                .thenReturn(Optional.of(new IndividualCustomer(customerId, "Alice", "alice@example.test")));
         when(classroomRepository.findById(tiny.id())).thenReturn(Optional.of(tiny));
         when(equipmentRepository.findAll()).thenReturn(List.of(PROJECTOR, WHITEBOARD));
 
@@ -355,10 +362,276 @@ class WebApiTest {
                         .value("classroom id is required for scope=classroom"));
     }
 
+    @Test
+    void rejectsUnknownScheduleScope() throws Exception {
+        mockMvc.perform(get("/api/bookings/upcoming").param("scope", "everything"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error")
+                        .value("scope must be one of: all, classroom, customer."));
+    }
+
+    @Test
+    void rejectsNegativeMinCapacity() throws Exception {
+        UUID customerId = UUID.randomUUID();
+        UUID classroomId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/bookings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerId":"%s","classroomId":"%s",
+                                 "bookingUserName":"Web Tester","bookingUserEmail":"web@example.test",
+                                 "startsAt":"%s","endsAt":"%s",
+                                 "minCapacity":-5,"accessible":false,
+                                 "equipment":[],"comments":null}
+                                """.formatted(customerId, classroomId, START, END)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("minCapacity must not be negative."));
+    }
+
+    @Test
+    void rejectsBookingWithMissingCustomerId() throws Exception {
+        UUID classroomId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/bookings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerId":null,"classroomId":"%s",
+                                 "bookingUserName":"Web Tester","bookingUserEmail":"web@example.test",
+                                 "startsAt":"%s","endsAt":"%s",
+                                 "minCapacity":10,"accessible":false,
+                                 "equipment":[],"comments":null}
+                                """.formatted(classroomId, START, END)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("customerId is required."));
+    }
+
+    @Test
+    void rejectsBookingWithMissingStartsAt() throws Exception {
+        UUID customerId = UUID.randomUUID();
+        UUID classroomId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/bookings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerId":"%s","classroomId":"%s",
+                                 "bookingUserName":"Web Tester","bookingUserEmail":"web@example.test",
+                                 "startsAt":null,"endsAt":"%s",
+                                 "minCapacity":10,"accessible":false,
+                                 "equipment":[],"comments":null}
+                                """.formatted(customerId, classroomId, END)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("startsAt is required."));
+    }
+
+    @Test
+    void searchRejectsMalformedTimestamp() throws Exception {
+        when(equipmentRepository.findAll()).thenReturn(List.of(PROJECTOR));
+
+        mockMvc.perform(get("/api/rooms/search")
+                        .param("minCapacity", "10")
+                        .param("startsAt", "not-a-timestamp")
+                        .param("endsAt", END.toString()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsClassroomWithNullEquipmentElement() throws Exception {
+        when(equipmentRepository.findAll()).thenReturn(List.of(PROJECTOR));
+
+        mockMvc.perform(post("/api/classrooms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Room D\",\"seatingCapacity\":10,"
+                                + "\"equipment\":[null],\"accessible\":false}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Equipment names must not be blank."));
+    }
+
+    @Test
+    void rejectsDuplicateCustomerEmail() throws Exception {
+        when(customerRepository.save(any())).thenThrow(
+                new IllegalArgumentException("An account with that email already exists."));
+
+        mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"INDIVIDUAL\",\"name\":\"Dup\",\"email\":\"dualice@example.test\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error")
+                        .value("An account with that email already exists."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}",
+            "{\"type\":\"COMPANY\",\"name\":\"Alice\",\"email\":\"bad-email\"}",
+            "{\"type\":null,\"name\":null,\"email\":null}"
+    })
+    void rejectsInvalidCustomerBeforePersistence(String body) throws Exception {
+        mockMvc.perform(post("/api/customers").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").isNotEmpty());
+        verifyNoInteractions(customerRepository);
+    }
+
+    @Test
+    void acceptsLowercaseCustomerType() throws Exception {
+        when(customerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        mockMvc.perform(post("/api/customers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"individual\",\"name\":\"Alice\",\"email\":\"alice@example.test\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Alice"));
+    }
+
+    @Test
+    void reportsMultipleViolationsInStableOrder() throws Exception {
+        mockMvc.perform(post("/api/classrooms").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(
+                        "Classroom name must not be blank. seatingCapacity must be positive."));
+        verifyNoInteractions(classroomRepository, equipmentRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "seatingCapacity", "equipment"})
+    void rejectsInvalidClassroomOnCreateAndUpdate(String field) throws Exception {
+        var body = new ObjectMapper().createObjectNode()
+                .put("name", "Room A").put("seatingCapacity", 10);
+        switch (field) {
+            case "name" -> body.putNull(field);
+            case "seatingCapacity" -> body.put(field, -1);
+            default -> body.putArray(field).add(" ");
+        }
+        for (var request : List.of(post("/api/classrooms"),
+                put("/api/classrooms/" + UUID.randomUUID()))) {
+            mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").isNotEmpty());
+        }
+        verifyNoInteractions(classroomRepository, equipmentRepository);
+    }
+
+    static Stream<org.junit.jupiter.params.provider.Arguments> invalidBookingFields() {
+        return Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of("classroomId", null),
+                org.junit.jupiter.params.provider.Arguments.of("endsAt", null),
+                org.junit.jupiter.params.provider.Arguments.of("bookingUserName", " "),
+                org.junit.jupiter.params.provider.Arguments.of("bookingUserEmail", "invalid"),
+                org.junit.jupiter.params.provider.Arguments.of("bookingUserEmail", null),
+                org.junit.jupiter.params.provider.Arguments.of("customerId", "invalid-uuid"),
+                org.junit.jupiter.params.provider.Arguments.of("startsAt", "invalid-time"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidBookingFields")
+    void rejectsInvalidBookingBeforeRepositoryAccess(String field, String value) throws Exception {
+        var body = new ObjectMapper().readTree(bookingJson(UUID.randomUUID(), UUID.randomUUID()));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) body).put(field, value);
+        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").isNotEmpty());
+        verifyNoInteractions(customerRepository, classroomRepository, equipmentRepository,
+                bookingRepository, bookingUserRepository);
+    }
+
+    @Test
+    void rejectsNullBookingEquipmentElement() throws Exception {
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) new ObjectMapper()
+                .readTree(bookingJson(UUID.randomUUID(), UUID.randomUUID()));
+        body.putArray("equipment").addNull();
+        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Equipment names must not be blank."));
+        verifyNoInteractions(customerRepository, classroomRepository, equipmentRepository,
+                bookingRepository, bookingUserRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{", "null", "[]"})
+    void returnsJsonForUnreadableBodies(String body) throws Exception {
+        mockMvc.perform(post("/api/customers").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(
+                        "Request body must be valid JSON with correctly typed fields."));
+        verifyNoInteractions(customerRepository);
+    }
+
+    @Test
+    void returnsJsonForMissingSearchParameter() throws Exception {
+        mockMvc.perform(get("/api/rooms/search"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("minCapacity is required."));
+    }
+
+    @Test
+    void returnsJsonForInvalidParameterTypes() throws Exception {
+        mockMvc.perform(delete("/api/classrooms/not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("id has an invalid value."));
+        mockMvc.perform(get("/api/bookings/upcoming").param("id", "invalid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("id has an invalid value."));
+        mockMvc.perform(get("/api/rooms/search").param("minCapacity", "many")
+                        .param("startsAt", START.toString()).param("endsAt", END.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("minCapacity has an invalid value."));
+        verifyNoInteractions(classroomRepository, bookingRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"omitted", "zero", "null"})
+    void acceptsOptionalBookingDefaults(String capacity) throws Exception {
+        UUID customerId = UUID.randomUUID();
+        UUID classroomId = UUID.randomUUID();
+        stubBookingHappyPath(customerId, classroomId, List.of());
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) new ObjectMapper()
+                .readTree(bookingJson(customerId, classroomId));
+        body.remove(List.of("minCapacity", "equipment", "comments", "accessible"));
+        if (capacity.equals("zero")) body.put("minCapacity", 0);
+        if (capacity.equals("null")) body.putNull("minCapacity");
+        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.comments").value(""));
+    }
+
+    @Test
+    void hidesPersistenceDetailsFromClients() throws Exception {
+        when(customerRepository.findAll()).thenThrow(new PersistenceException(
+                "private database connection details", new IllegalStateException("SQL details")));
+        mockMvc.perform(get("/api/customers"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value(
+                        "Unable to complete the request. Please try again later."));
+    }
+
+    @Test
+    void rejectsBookingWithInvertedTimeRangeBeforeSaving() throws Exception {
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) new ObjectMapper()
+                .readTree(bookingJson(UUID.randomUUID(), UUID.randomUUID()));
+        body.put("startsAt", END.toString()).put("endsAt", START.toString());
+        when(equipmentRepository.findAll()).thenReturn(List.of(PROJECTOR));
+        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Booking start must be before its end."));
+        verifyNoInteractions(customerRepository, classroomRepository, bookingRepository, bookingUserRepository);
+    }
+
+    @Test
+    void searchRejectsInvalidBooleanAndNonPositiveCapacity() throws Exception {
+        mockMvc.perform(get("/api/rooms/search").param("minCapacity", "1")
+                        .param("accessible", "invalid")
+                        .param("startsAt", START.toString()).param("endsAt", END.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("accessible has an invalid value."));
+        mockMvc.perform(get("/api/rooms/search").param("minCapacity", "0")
+                        .param("startsAt", START.toString()).param("endsAt", END.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").isNotEmpty());
+        verifyNoInteractions(classroomRepository, bookingAvailabilityRepository);
+    }
+
     private void stubBookingHappyPath(UUID customerId, UUID classroomId,
                                       List<Booking> overlapping) {
         when(customerRepository.findById(customerId))
-                .thenReturn(Optional.of(new IndividualCustomer(customerId, "Pat", "p@example.test")));
+                .thenReturn(Optional.of(new IndividualCustomer(customerId, "Alice", "alice@example.test")));
         when(classroomRepository.findById(classroomId))
                 .thenReturn(Optional.of(classroomWithId(classroomId)));
         when(equipmentRepository.findAll()).thenReturn(List.of(PROJECTOR, WHITEBOARD));

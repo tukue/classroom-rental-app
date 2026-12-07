@@ -45,6 +45,9 @@ public final class ClassroomService {
         List<Equipment> catalog = listEquipment();
         Set<Equipment> selected = new HashSet<>();
         for (String name : names) {
+            if (name == null || name.isBlank()) {
+                throw new IllegalArgumentException("Equipment names must not be blank.");
+            }
             selected.add(catalog.stream()
                     .filter(item -> item.name().equalsIgnoreCase(name.strip()))
                     .findFirst()

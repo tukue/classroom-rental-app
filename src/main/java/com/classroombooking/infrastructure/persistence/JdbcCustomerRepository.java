@@ -41,6 +41,10 @@ public final class JdbcCustomerRepository implements CustomerRepository {
             statement.executeUpdate();
             return customer;
         } catch (SQLException exception) {
+            if ("23505".equals(exception.getSQLState())) {
+                throw new IllegalArgumentException(
+                        "An account with that email already exists.", exception);
+            }
             throw persistenceFailure("Customer could not be saved. Please try again.", exception);
         }
     }
