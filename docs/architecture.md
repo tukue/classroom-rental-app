@@ -1,15 +1,23 @@
 # Classroom Rental App Architecture
 
-The application is a console-based Java program using MVC at the presentation boundary, with a small DDD-inspired domain model. Application services coordinate use cases, repository interfaces abstract persistence, JDBC repository classes execute SQL, and a relational database stores customers, booking users, classrooms, equipment, and bookings.
+The application is a Java program with two presentation front ends over one shared core: the original console MVC and a Spring Boot web layer (REST controllers plus a static single-page frontend). The core uses a small DDD-inspired domain model. Application services coordinate use cases, repository interfaces abstract persistence, JDBC repository classes execute SQL, and a relational database stores customers, booking users, classrooms, equipment, and bookings.
 
 ## Runtime architecture
 
 ```mermaid
 flowchart TB
     Operator[Facility company booking user]
+    Browser[Browser single-page UI<br/>static/index.html]
 
     subgraph Application[Java application]
-        subgraph Presentation[View and Controller]
+        subgraph WebPresentation[Web presentation - Spring Boot]
+            WebApp[ClassroomBookingWebApplication<br/>embedded Tomcat]
+            WebControllers[REST controllers<br/>customers classrooms search bookings schedule]
+            Advice[ApiExceptionAdvice<br/>400 validation 409 conflict]
+            Beans[WebBeans<br/>service and repository wiring]
+        end
+
+        subgraph Presentation[Console view and controller]
             Menu[ConsoleMenu<br/>dispatches actions]
             View[ConsoleView<br/>prompts and output]
             CustomerController[CustomerController]
@@ -53,6 +61,10 @@ flowchart TB
         Neon[(Neon managed PostgreSQL)]
     end
 
+    Browser -->|HTTP JSON| WebApp
+    WebApp --> WebControllers
+    WebControllers --> Advice
+    WebControllers --> Beans
     Operator --> Menu
     Menu --> View
     Menu --> CustomerController
@@ -60,6 +72,12 @@ flowchart TB
     Menu --> BookingController
     Menu --> RoomSearchController
     Menu --> ScheduleController
+
+    Beans --> CustomerService
+    Beans --> ClassroomService
+    Beans --> RoomSearch
+    Beans --> BookingService
+    Beans --> ScheduleService
 
     CustomerController --> CustomerService
     ClassroomController --> ClassroomService
@@ -94,6 +112,16 @@ flowchart TB
     DatabaseManager -. JDBC_URL override .-> Neon
 ```
 
+### Web layer (Spring Boot)
+
+- **Entry point — `ClassroomBookingWebApplication`:** Spring Boot application with embedded Tomcat on port `8080` (`SERVER_PORT` override). The console entry point `Main` is unchanged; `spring-boot-maven-plugin` uses `<classifier>web</classifier>` so the console jar still runs `Main`.
+- **Wiring — `WebBeans`:** declares the existing JDBC repositories, services, `RoomRequirementsFactory`, and `DatabaseManager` connection factory as Spring beans. Schema initialization runs while the `DatabaseInitializer` bean is created, before the web server accepts requests.
+- **Controllers — `com.classroombooking.web.controller`:** thin REST adapters over the same application services the console uses. They translate JSON/query parameters into service calls and map domain records to response maps. No SQL or domain rules live here.
+- **Errors — `ApiExceptionAdvice`:** `IllegalArgumentException` and `EquipmentNotRegisteredException` → `400`, `BookingDuplicateException` → `409`, all as `{"error": "..."}`.
+- **Frontend — `static/index.html`:** dependency-free single-page UI (Customers, Classrooms, Search & Book, Schedule) calling the REST API with `fetch`.
+
+The web layer adds no new persistence paths: both front ends share `CustomerService`, `ClassroomService`, `RoomSearchService`, `BookingService`, `BookingScheduleService`, and the JDBC repositories.
+
 ### MVC responsibilities
 
 - **View — `ConsoleView`:** displays the menu, prompts for input, formats search results and bookings, and reports validation errors. It contains no booking or SQL rules.
@@ -104,7 +132,7 @@ flowchart TB
 
 - **DDD (lightweight):** keep the problem model focused on `Customer`, `Classroom`, `Booking`, `RoomRequirements`, and `Equipment`. Treat `Booking`, `Customer`, and `Classroom` as aggregate roots, and have services coordinate invariants that require checking existing bookings. Keep repository interfaces near the model boundary; JDBC details stay in infrastructure.
 - **SOLID:** **Single responsibility** keeps console controllers, application services, domain objects, and JDBC repositories focused. **Open/closed** keeps customer-specific behavior behind the `Customer` abstraction instead of spreading type checks across services. **Liskov substitution** requires both customer subtypes to work wherever a `Customer` is expected. **Interface segregation** keeps customer, classroom, and booking persistence contracts separate. **Dependency inversion** makes services depend on repository interfaces, with JDBC implementations supplied at startup.
-- **KISS:** use a small console MVC, a few domain/services/repositories, and only the tables required by the supplied scope. Avoid adding authentication, web controllers, recurring bookings, cancellation workflows, or other unrequested features.
+- **KISS:** keep two thin presentation layers (console MVC and REST controllers) over one small set of domain/services/repositories, and only the tables required by the supplied scope. Both front ends call the same services. Avoid adding authentication, recurring bookings, cancellation workflows, or other unrequested features.
 - **Singleton:** use one `DatabaseManager` instance as the JDBC connection factory/configuration holder. It creates a fresh `Connection` per unit of work; never share a live JDBC `Connection` as a singleton. Obtain it once during application startup and pass it into JDBC repositories.
 
 ### Console time conversion
@@ -178,7 +206,7 @@ erDiagram
 
 ## Database environments
 
-The shared job-training environment uses Neon managed PostgreSQL for actual app data. The console runs locally, and the existing JDBC repositories connect to Neon using `JDBC_URL`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` loaded from the Git-ignored `.env`. Credentials remain separate from the JDBC URL and are never included in documentation or test fixtures. `bash scripts/run-neon.sh` loads this file and starts the application.
+The shared job-training environment uses Neon managed PostgreSQL for actual app data. The console and the Spring Boot web app run locally, and the existing JDBC repositories connect to Neon using `JDBC_URL`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` loaded from the Git-ignored `.env`. Credentials remain separate from the JDBC URL and are never included in documentation or test fixtures. `bash scripts/run-neon.sh` loads this file and starts the console application; `mvn spring-boot:run` with the same environment starts the web app.
 
 The JDBC URL overrides the generated local host/port URL. TLS settings come from the Neon connection details; the JDBC property is `channelBinding=require`, whereas Neon's generic PostgreSQL URL uses `channel_binding=require`. Direct and pooled hosts can be used.
 

@@ -1,0 +1,107 @@
+package com.classroombooking.web.config;
+
+import com.classroombooking.application.booking.BookingScheduleService;
+import com.classroombooking.application.booking.BookingService;
+import com.classroombooking.application.classroom.ClassroomService;
+import com.classroombooking.application.customer.CustomerService;
+import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
+import com.classroombooking.application.roomsearch.RoomSearchService;
+import com.classroombooking.infrastructure.database.ConnectionFactory;
+import com.classroombooking.infrastructure.database.DatabaseInitializer;
+import com.classroombooking.infrastructure.database.DatabaseManager;
+import com.classroombooking.infrastructure.persistence.JdbcBookingAvailabilityRepository;
+import com.classroombooking.infrastructure.persistence.JdbcBookingRepository;
+import com.classroombooking.infrastructure.persistence.JdbcBookingUserRepository;
+import com.classroombooking.infrastructure.persistence.JdbcClassroomRepository;
+import com.classroombooking.infrastructure.persistence.JdbcCustomerRepository;
+import com.classroombooking.infrastructure.persistence.JdbcEquipmentRepository;
+import java.time.Clock;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/** Wires the existing console-era services and JDBC repositories as Spring beans. */
+@Configuration
+public class WebBeans {
+
+    @Bean
+    ConnectionFactory connectionFactory() {
+        return DatabaseManager.getInstance();
+    }
+
+    @Bean
+    DatabaseInitializer databaseInitializer(ConnectionFactory connectionFactory) {
+        return new DatabaseInitializer(connectionFactory);
+    }
+
+    @Bean
+    CommandLineRunner initializeDatabase(DatabaseInitializer initializer) {
+        return args -> initializer.initialize();
+    }
+
+    @Bean
+    JdbcCustomerRepository customerRepository(ConnectionFactory connectionFactory) {
+        return new JdbcCustomerRepository(connectionFactory);
+    }
+
+    @Bean
+    JdbcClassroomRepository classroomRepository(ConnectionFactory connectionFactory) {
+        return new JdbcClassroomRepository(connectionFactory);
+    }
+
+    @Bean
+    JdbcEquipmentRepository equipmentRepository(ConnectionFactory connectionFactory) {
+        return new JdbcEquipmentRepository(connectionFactory);
+    }
+
+    @Bean
+    JdbcBookingRepository bookingRepository(ConnectionFactory connectionFactory) {
+        return new JdbcBookingRepository(connectionFactory);
+    }
+
+    @Bean
+    JdbcBookingUserRepository bookingUserRepository(ConnectionFactory connectionFactory) {
+        return new JdbcBookingUserRepository(connectionFactory);
+    }
+
+    @Bean
+    JdbcBookingAvailabilityRepository bookingAvailabilityRepository(ConnectionFactory connectionFactory) {
+        return new JdbcBookingAvailabilityRepository(connectionFactory);
+    }
+
+    @Bean
+    CustomerService customerService(JdbcCustomerRepository customerRepository) {
+        return new CustomerService(customerRepository);
+    }
+
+    @Bean
+    ClassroomService classroomService(JdbcClassroomRepository classroomRepository,
+                                     JdbcEquipmentRepository equipmentRepository) {
+        return new ClassroomService(classroomRepository, equipmentRepository);
+    }
+
+    @Bean
+    RoomRequirementsFactory roomRequirementsFactory(JdbcEquipmentRepository equipmentRepository) {
+        return new RoomRequirementsFactory(equipmentRepository);
+    }
+
+    @Bean
+    RoomSearchService roomSearchService(JdbcClassroomRepository classroomRepository,
+                                        JdbcBookingAvailabilityRepository availabilityRepository) {
+        return new RoomSearchService(classroomRepository, availabilityRepository);
+    }
+
+    @Bean
+    BookingService bookingService(JdbcBookingRepository bookingRepository,
+                                 JdbcBookingUserRepository bookingUserRepository,
+                                 JdbcClassroomRepository classroomRepository,
+                                 JdbcCustomerRepository customerRepository) {
+        return new BookingService(bookingRepository, bookingUserRepository,
+                classroomRepository, customerRepository);
+    }
+
+    @Bean
+    BookingScheduleService bookingScheduleService(JdbcBookingRepository bookingRepository) {
+        return new BookingScheduleService(bookingRepository, Clock.systemUTC());
+    }
+}
