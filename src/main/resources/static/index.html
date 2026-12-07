@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classroom Booking</title>
+<style>
+  :root { --primary:#2563eb; --bg:#f8fafc; --card:#fff; --border:#e2e8f0; --danger:#dc2626; }
+  * { box-sizing:border-box; }
+  body { font-family:system-ui,sans-serif; margin:0; background:var(--bg); color:#0f172a; }
+  header { background:var(--primary); color:#fff; padding:1rem 1.5rem; }
+  header h1 { margin:0; font-size:1.25rem; }
+  nav { display:flex; gap:.5rem; padding:.75rem 1.5rem; background:#fff; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  nav button { border:1px solid var(--border); background:#fff; padding:.5rem 1rem; border-radius:6px; cursor:pointer; font-size:.9rem; }
+  nav button.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+  main { padding:1.5rem; max-width:1000px; margin:0 auto; }
+  .tab { display:none; }
+  .tab.active { display:block; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:1.25rem; margin-bottom:1rem; }
+  h2 { margin-top:0; font-size:1.05rem; }
+  label { display:block; font-size:.85rem; margin:.5rem 0 .2rem; color:#334155; }
+  input, select { width:100%; padding:.5rem; border:1px solid var(--border); border-radius:6px; font-size:.9rem; }
+  .row { display:flex; gap:1rem; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:160px; }
+  button.action { margin-top:.75rem; background:var(--primary); color:#fff; border:0; padding:.6rem 1.2rem; border-radius:6px; cursor:pointer; font-size:.9rem; }
+  button.action:hover { opacity:.9; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:.55rem .6rem; border-bottom:1px solid var(--border); }
+  th { background:#f1f5f9; font-weight:600; }
+  .msg { margin-top:.75rem; padding:.6rem .8rem; border-radius:6px; font-size:.88rem; display:none; }
+  .msg.ok { display:block; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; }
+  .msg.err { display:block; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
+  .badge { display:inline-block; padding:.15rem .5rem; border-radius:999px; font-size:.75rem; background:#e0e7ff; color:#3730a3; }
+  .muted { color:#64748b; font-size:.85rem; }
+  .delete { color:var(--danger); background:none; border:0; cursor:pointer; font-size:.85rem; }
+</style>
+</head>
+<body>
+<header><h1>Classroom Booking System</h1></header>
+<nav>
+  <button data-tab="customers" class="active">Customers</button>
+  <button data-tab="classrooms">Classrooms</button>
+  <button data-tab="search">Search &amp; Book</button>
+  <button data-tab="schedule">Schedule</button>
+</nav>
+<main>
+
+<section id="customers" class="tab active">
+  <div class="card">
+    <h2>Register customer</h2>
+    <div class="row">
+      <div><label>Type</label>
+        <select id="c-type"><option value="INDIVIDUAL">Individual</option><option value="COMPANY">Company</option></select>
+      </div>
+      <div><label>Name</label><input id="c-name" placeholder="Full name"></div>
+      <div><label>Email</label><input id="c-email" type="email" placeholder="email@example.com"></div>
+    </div>
+    <button class="action" onclick="registerCustomer()">Register</button>
+    <div id="c-msg" class="msg"></div>
+  </div>
+  <div class="card">
+    <h2>Customers</h2>
+    <table><thead><tr><th>Name</th><th>Email</th><th>Type</th></tr></thead>
+    <tbody id="c-list"><tr><td colspan="3" class="muted">Loading…</td></tr></tbody></table>
+  </div>
+</section>
+
+<section id="classrooms" class="tab">
+  <div class="card">
+    <h2>Create classroom</h2>
+    <div class="row">
+      <div><label>Name</label><input id="r-name" placeholder="Room A"></div>
+      <div><label>Capacity</label><input id="r-cap" type="number" min="1" value="20"></div>
+      <div><label>Equipment (comma-separated)</label><input id="r-eq" placeholder="Projector, Whiteboard"></div>
+      <div><label>Accessible</label>
+        <select id="r-acc"><option value="false">No</option><option value="true">Yes</option></select>
+      </div>
+    </div>
+    <button class="action" onclick="createClassroom()">Create</button>
+    <div id="r-msg" class="msg"></div>
+  </div>
+  <div class="card">
+    <h2>Classrooms</h2>
+    <table><thead><tr><th>Name</th><th>Capacity</th><th>Accessible</th><th>Equipment</th><th></th></tr></thead>
+    <tbody id="r-list"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table>
+  </div>
+</section>
+
+<section id="search" class="tab">
+  <div class="card">
+    <h2>Find available rooms</h2>
+    <div class="row">
+      <div><label>Min capacity</label><input id="s-cap" type="number" min="1" value="10"></div>
+      <div><label>Accessible only</label>
+        <select id="s-acc"><option value="false">No</option><option value="true">Yes</option></select>
+      </div>
+      <div><label>Equipment (comma-separated)</label><input id="s-eq" placeholder="Projector"></div>
+      <div><label>Starts at</label><input id="s-start" type="datetime-local"></div>
+      <div><label>Ends at</label><input id="s-end" type="datetime-local"></div>
+    </div>
+    <button class="action" onclick="searchRooms()">Search</button>
+    <div id="s-msg" class="msg"></div>
+  </div>
+  <div class="card">
+    <h2>Available rooms</h2>
+    <table><thead><tr><th>Name</th><th>Capacity</th><th>Accessible</th><th>Equipment</th><th></th></tr></thead>
+    <tbody id="s-list"><tr><td colspan="5" class="muted">Run a search to see results.</td></tr></tbody></table>
+  </div>
+  <div class="card" id="book-card" style="display:none">
+    <h2>Book <span id="b-room" class="badge"></span></h2>
+    <input type="hidden" id="b-room-id">
+    <div class="row">
+      <div><label>Customer</label><select id="b-customer"></select></div>
+      <div><label>Your name</label><input id="b-name" placeholder="Booking contact"></div>
+      <div><label>Your email</label><input id="b-email" type="email" placeholder="you@example.com"></div>
+      <div><label>Comments</label><input id="b-comments" placeholder="Optional"></div>
+    </div>
+    <button class="action" onclick="createBooking()">Confirm booking</button>
+    <div id="b-msg" class="msg"></div>
+  </div>
+</section>
+
+<section id="schedule" class="tab">
+  <div class="card">
+    <h2>Upcoming bookings</h2>
+    <div class="row">
+      <div><label>Scope</label>
+        <select id="sc-scope" onchange="scopeChanged()">
+          <option value="all">All upcoming</option>
+          <option value="classroom">By classroom</option>
+          <option value="customer">By customer</option>
+        </select>
+      </div>
+      <div id="sc-id-wrap" style="display:none"><label id="sc-id-label">ID</label><input id="sc-id" placeholder="UUID"></div>
+      <div style="align-self:flex-end"><button class="action" style="margin-top:0" onclick="loadSchedule()">Load</button></div>
+    </div>
+    <div id="sc-msg" class="msg"></div>
+    <table style="margin-top:1rem"><thead><tr><th>Starts</th><th>Ends</th><th>Classroom</th><th>Customer</th><th>Comments</th></tr></thead>
+    <tbody id="sc-list"><tr><td colspan="5" class="muted">No bookings loaded.</td></tr></tbody></table>
+  </div>
+</section>
+
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  $(btn.dataset.tab).classList.add('active');
+  if (btn.dataset.tab === 'customers') loadCustomers();
+  if (btn.dataset.tab === 'classrooms') loadClassrooms();
+}));
+
+function show(id, text, ok) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+}
+function hide(id) { $(id).className = 'msg'; }
+
+async function api(url, options = {}) {
+  const res = await fetch(url, { headers: {'Content-Type':'application/json'}, ...options });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { const body = await res.json(); if (body.error) msg = body.error; } catch (_) {}
+    throw new Error(msg);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+function iso(localValue) { return localValue ? new Date(localValue).toISOString() : ''; }
+
+/* ---------- Customers ---------- */
+async function loadCustomers() {
+  try {
+    const rows = await api('/api/customers');
+    $('c-list').innerHTML = rows.length
+      ? rows.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td><span class="badge">${esc(c.type)}</span></td></tr>`).join('')
+      : '<tr><td colspan="3" class="muted">No customers yet.</td></tr>';
+  } catch (e) { show('c-msg', e.message, false); }
+}
+async function registerCustomer() {
+  hide('c-msg');
+  try {
+    await api('/api/customers', { method:'POST', body: JSON.stringify({
+      type: $('c-type').value, name: $('c-name').value, email: $('c-email').value }) });
+    show('c-msg', 'Customer registered.', true);
+    $('c-name').value = ''; $('c-email').value = '';
+    loadCustomers();
+  } catch (e) { show('c-msg', e.message, false); }
+}
+
+/* ---------- Classrooms ---------- */
+async function loadClassrooms() {
+  try {
+    const rows = await api('/api/classrooms');
+    $('r-list').innerHTML = rows.length
+      ? rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.seatingCapacity}</td>
+          <td>${r.accessible ? 'Yes' : 'No'}</td>
+          <td>${r.equipment.map(e => esc(e.name)).join(', ')}</td>
+          <td><button class="delete" onclick="deleteClassroom('${r.id}')">Delete</button></td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted">No classrooms yet.</td></tr>';
+    loadEquipmentCache();
+  } catch (e) { show('r-msg', e.message, false); }
+}
+async function createClassroom() {
+  hide('r-msg');
+  try {
+    await api('/api/classrooms', { method:'POST', body: JSON.stringify({
+      name: $('r-name').value, seatingCapacity: Number($('r-cap').value),
+      equipment: splitList($('r-eq').value), accessible: $('r-acc').value === 'true' }) });
+    show('r-msg', 'Classroom created.', true);
+    $('r-name').value = '';
+    loadClassrooms();
+  } catch (e) { show('r-msg', e.message, false); }
+}
+async function deleteClassroom(id) {
+  try { await api('/api/classrooms/' + id, { method:'DELETE' }); loadClassrooms(); }
+  catch (e) { show('r-msg', e.message, false); }
+}
+let equipmentCache = [];
+async function loadEquipmentCache() {
+  if (!equipmentCache.length) {
+    try { equipmentCache = await api('/api/equipment'); } catch (_) {}
+  }
+}
+
+/* ---------- Search & Book ---------- */
+let searchResults = [];
+async function searchRooms() {
+  hide('s-msg'); $('book-card').style.display = 'none';
+  try {
+    const params = new URLSearchParams({
+      minCapacity: $('s-cap').value,
+      accessible: $('s-acc').value,
+      startsAt: iso($('s-start').value),
+      endsAt: iso($('s-end').value)
+    });
+    const eq = $('s-eq').value.trim();
+    if (eq) params.set('equipment', eq);
+    searchResults = await api('/api/rooms/search?' + params);
+    $('s-list').innerHTML = searchResults.length
+      ? searchResults.map(r => `<tr><td>${esc(r.name)}</td><td>${r.seatingCapacity}</td>
+          <td>${r.accessible ? 'Yes' : 'No'}</td><td>${r.equipment.map(esc).join(', ')}</td>
+          <td><button class="action" style="margin:0;padding:.35rem .8rem" onclick="pickRoom('${r.id}','${esc(r.name)}')">Book</button></td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted">No available rooms for that slot.</td></tr>';
+  } catch (e) { show('s-msg', e.message, false); }
+}
+async function pickRoom(id, name) {
+  $('book-card').style.display = 'block';
+  $('b-room-id').value = id;
+  $('b-room').textContent = name;
+  hide('b-msg');
+  try {
+    const customers = await api('/api/customers');
+    $('b-customer').innerHTML = customers.length
+      ? customers.map(c => `<option value="${c.id}">${esc(c.name)} (${esc(c.email)})</option>`).join('')
+      : '<option value="">No customers — register one first</option>';
+  } catch (e) { show('b-msg', e.message, false); }
+}
+async function createBooking() {
+  hide('b-msg');
+  try {
+    const room = searchResults.find(r => r.id === $('b-room-id').value);
+    await api('/api/bookings', { method:'POST', body: JSON.stringify({
+      customerId: $('b-customer').value,
+      classroomId: $('b-room-id').value,
+      bookingUserName: $('b-name').value,
+      bookingUserEmail: $('b-email').value,
+      startsAt: iso($('s-start').value),
+      endsAt: iso($('s-end').value),
+      minCapacity: Number($('s-cap').value),
+      accessible: $('s-acc').value === 'true',
+      equipment: splitList($('s-eq').value),
+      comments: $('b-comments').value
+    })});
+    show('b-msg', 'Booking confirmed for ' + (room ? room.name : 'room') + '.', true);
+    searchRooms();
+  } catch (e) { show('b-msg', e.message, false); }
+}
+
+/* ---------- Schedule ---------- */
+function scopeChanged() {
+  const scope = $('sc-scope').value;
+  $('sc-id-wrap').style.display = scope === 'all' ? 'none' : 'block';
+  $('sc-id-label').textContent = scope === 'classroom' ? 'Classroom ID' : 'Customer ID';
+}
+async function loadSchedule() {
+  hide('sc-msg');
+  try {
+    const scope = $('sc-scope').value;
+    let url = '/api/bookings/upcoming?scope=' + scope;
+    if (scope !== 'all') url += '&id=' + encodeURIComponent($('sc-id').value.trim());
+    const rows = await api(url);
+    $('sc-list').innerHTML = rows.length
+      ? rows.map(b => `<tr><td>${fmt(b.startsAt)}</td><td>${fmt(b.endsAt)}</td>
+          <td>${esc(b.classroomId)}</td><td>${esc(b.customerId)}</td><td>${esc(b.comments)}</td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted">No upcoming bookings.</td></tr>';
+  } catch (e) { show('sc-msg', e.message, false); }
+}
+
+/* ---------- helpers ---------- */
+function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function splitList(v) { return v.split(',').map(s => s.trim()).filter(Boolean); }
+function fmt(v) { return v ? new Date(v).toLocaleString() : ''; }
+
+loadCustomers();
+</script>
+</body>
+</html>
