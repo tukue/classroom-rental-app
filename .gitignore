@@ -11,3 +11,6 @@ target/
 # Local Windows helper scripts
 .build-java25.bat
 .run-web.bat
+
+# Local frontend compiler dependencies
+node_modules/

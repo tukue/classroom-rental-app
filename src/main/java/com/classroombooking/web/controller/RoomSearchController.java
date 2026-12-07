@@ -6,7 +6,7 @@ import com.classroombooking.domain.model.Classroom;
 import com.classroombooking.domain.model.RoomRequirements;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
+import com.classroombooking.web.dto.Responses.AvailableRoomResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -27,7 +27,7 @@ public class RoomSearchController {
     }
 
     @GetMapping("/search")
-    public List<Map<String, Object>> search(
+    public List<AvailableRoomResponse> search(
             @RequestParam int minCapacity,
             @RequestParam(defaultValue = "false") boolean accessible,
             @RequestParam(required = false) String equipment,
@@ -40,15 +40,6 @@ public class RoomSearchController {
                 requirements,
                 OffsetDateTime.parse(startsAt),
                 OffsetDateTime.parse(endsAt));
-        return rooms.stream().map(room -> Map.<String, Object>of(
-                "id", room.id(),
-                "name", room.name(),
-                "seatingCapacity", room.seatingCapacity(),
-                "accessible", room.accessible(),
-                "equipment", room.equipment().stream()
-                        .map(item -> item.name())
-                        .sorted()
-                        .toList()))
-                .toList();
+        return rooms.stream().map(AvailableRoomResponse::from).toList();
     }
 }

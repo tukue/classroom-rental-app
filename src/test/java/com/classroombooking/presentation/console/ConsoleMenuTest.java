@@ -19,6 +19,12 @@ import com.classroombooking.domain.repository.ClassroomRepository;
 import com.classroombooking.domain.repository.CustomerRepository;
 import com.classroombooking.domain.repository.EquipmentRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.classroombooking.application.classroom.ClassroomNotFoundException;
+import com.classroombooking.application.classroom.ClassroomInUseException;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -35,6 +41,28 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConsoleMenuTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reportsClassroomFailuresAndKeepsMenuRunning(boolean hasBookings) {
+        UUID roomId = UUID.randomUUID();
+        ClassroomRepository rooms = mock(ClassroomRepository.class);
+        RuntimeException failure = hasBookings ? new ClassroomInUseException() : new ClassroomNotFoundException();
+        doThrow(failure).when(rooms).deleteById(roomId);
+        var output = new ByteArrayOutputStream();
+        var view = new ConsoleView(new ByteArrayInputStream(
+                ("6\n" + roomId + "\n2\n0\n").getBytes(StandardCharsets.UTF_8)), new PrintStream(output));
+        var classrooms = new ClassroomController(new ClassroomService(rooms, List::of));
+        var customers = new CustomerController(new CustomerService(new TestCustomers()));
+
+        new ConsoleMenu(classrooms, customers, null, (BookingScheduleController) null, view).run();
+
+        String display = output.toString(StandardCharsets.UTF_8);
+        assertTrue(display.contains(failure.getMessage()));
+        assertTrue(display.contains("No customers registered."));
+        assertTrue(display.contains("Goodbye."));
+        assertFalse(display.contains("Classroom deleted."));
+    }
+
     @Test
     void completesCustomerBookingFlowThroughConsoleMenu() {
         Equipment projector = new Equipment(UUID.randomUUID(), "PROJECTOR");
@@ -972,7 +1000,7 @@ class ConsoleMenuTest {
                     return;
                 }
             }
-            throw new IllegalArgumentException("Classroom not found.");
+            throw new ClassroomNotFoundException();
         }
 
         @Override

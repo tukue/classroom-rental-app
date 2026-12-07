@@ -1,6 +1,8 @@
 package com.classroombooking.infrastructure.persistence;
 
 import com.classroombooking.application.persistence.PersistenceException;
+import com.classroombooking.application.classroom.ClassroomNotFoundException;
+import com.classroombooking.application.classroom.ClassroomInUseException;
 import com.classroombooking.domain.model.Classroom;
 import com.classroombooking.domain.model.Equipment;
 import com.classroombooking.domain.repository.ClassroomRepository;
@@ -147,7 +149,7 @@ public final class JdbcClassroomRepository implements ClassroomRepository {
             requireClassroom(statement.executeUpdate());
         } catch (SQLException exception) {
             if ("23503".equals(exception.getSQLState())) {
-                throw new IllegalArgumentException("A classroom with bookings cannot be deleted.", exception);
+                throw new ClassroomInUseException();
             }
             throw new PersistenceException("Unable to delete the classroom.", exception);
         }
@@ -155,7 +157,7 @@ public final class JdbcClassroomRepository implements ClassroomRepository {
 
     private void requireClassroom(int affectedRows) {
         if (affectedRows == 0) {
-            throw new IllegalArgumentException("Classroom not found.");
+            throw new ClassroomNotFoundException();
         }
     }
 }

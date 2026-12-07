@@ -49,7 +49,7 @@ flowchart TB
             JdbcClassroom[JdbcClassroomRepository]
             JdbcBooking[JdbcBookingRepository]
             JdbcAvailability[JdbcBookingAvailabilityRepository]
-            DatabaseManager[DatabaseManager singleton<br/>creates JDBC connections]
+            DatabaseManager[DatabaseManager factory<br/>one instance per runtime]
         end
     end
 
@@ -133,7 +133,7 @@ The web layer adds no new persistence paths: both front ends share `CustomerServ
 - **DDD (lightweight):** keep the problem model focused on `Customer`, `Classroom`, `Booking`, `RoomRequirements`, and `Equipment`. Treat `Booking`, `Customer`, and `Classroom` as aggregate roots, and have services coordinate invariants that require checking existing bookings. Keep repository interfaces near the model boundary; JDBC details stay in infrastructure.
 - **SOLID:** **Single responsibility** keeps console controllers, application services, domain objects, and JDBC repositories focused. **Open/closed** keeps customer-specific behavior behind the `Customer` abstraction instead of spreading type checks across services. **Liskov substitution** requires both customer subtypes to work wherever a `Customer` is expected. **Interface segregation** keeps customer, classroom, and booking persistence contracts separate. **Dependency inversion** makes services depend on repository interfaces, with JDBC implementations supplied at startup.
 - **KISS:** keep two thin presentation layers (console MVC and REST controllers) over one small set of domain/services/repositories, and only the tables required by the supplied scope. Both front ends call the same services. Avoid adding authentication, recurring bookings, cancellation workflows, or other unrequested features.
-- **Singleton:** use one `DatabaseManager` instance as the JDBC connection factory/configuration holder. It creates a fresh `Connection` per unit of work; never share a live JDBC `Connection` as a singleton. Obtain it once during application startup and pass it into JDBC repositories.
+- **Singleton:** use one `DatabaseManager` instance as the JDBC connection factory/configuration holder. It creates a fresh `Connection` per unit of work; never share a live JDBC `Connection` as a singleton. Obtain it once during application startup and pass it into JDBC repositories. The console obtains its factory through `getInstance()`. The web runtime creates one Spring-managed factory from the imported managed JDBC settings; all its repositories share that bean.
 
 ### Console time conversion
 
@@ -206,13 +206,13 @@ erDiagram
 
 ## Database environments
 
-The shared job-training environment uses Neon managed PostgreSQL for actual app data. The console and the Spring Boot web app run locally, and the existing JDBC repositories connect to Neon using `JDBC_URL`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` loaded from the Git-ignored `.env`. Credentials remain separate from the JDBC URL and are never included in documentation or test fixtures. `bash scripts/run-neon.sh` loads this file and starts the console application; `mvn spring-boot:run` with the same environment starts the web app.
+The shared job-training environment uses Neon managed PostgreSQL for actual app data. The console and the Spring Boot web app run locally, and the existing JDBC repositories connect to Neon using `JDBC_URL`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` loaded from the Git-ignored `.env`. Credentials remain separate from the JDBC URL and are never included in documentation or test fixtures. `bash scripts/run-neon.sh` loads this file and starts the console application. The web app imports `.env` directly through Spring configuration, so `mvn spring-boot:run` uses the managed Neon JDBC settings without a separate shell-loading step. Shell quotes around values are removed by the web configuration reader; process environment variables override the file. The web app requires an explicit JDBC URL and credentials and stops startup when they are missing.
 
 The JDBC URL overrides the generated local host/port URL. TLS settings come from the Neon connection details; the JDBC property is `channelBinding=require`, whereas Neon's generic PostgreSQL URL uses `channel_binding=require`. Direct and pooled hosts can be used.
 
 The application startup initializer creates the schema and applies the demonstration seed once, including `btree_gist` for overlapping-booking protection. A live training-environment check verified successful JDBC connectivity, application initialization, and 20 persisted classrooms. This is connection/startup evidence, not a claim that the full integration suite ran against Neon.
 
-Docker Compose remains the local development option, with the `classroom-booking-data` volume and settings from `.env.example`. The default local URL is `jdbc:postgresql://localhost:5433/classroom_booking`. Selecting Docker requires restoring local `.env` values and clearing an inherited `JDBC_URL`. Docker Compose must not be started with the shared Neon credentials in `.env`.
+Docker Compose remains the local development option, with the `classroom-booking-data` volume and settings from `.env.example`. The console default local URL is `jdbc:postgresql://localhost:5433/classroom_booking`; a local web run requires this URL explicitly in `JDBC_URL`. Selecting Docker requires local database credentials; clear an inherited managed `JDBC_URL` for the console, or supply an explicit local `JDBC_URL` for the web app. Docker Compose must not be started with the shared Neon credentials in `.env`.
 
 ### Connection and persistence checks
 
@@ -223,10 +223,10 @@ set -a && source .env && set +a
 mvn -Ddb.connection=true -Dtest=DatabaseConnectionTest test
 ```
 
-The full integration suite uses `-Ddb.integration=true`, initializes schema and fixtures, and can update/delete records. It belongs on an isolated Docker database or disposable Neon test branch, never the shared training database. The isolated local runner is:
+The full integration suite uses `-Ddb.integration=true`, initializes schema and fixtures, and can update/delete records. It belongs on an isolated Docker database or isolated Neon test branch, never the shared training database. The isolated local runner is:
 
 ```bash
 bash scripts/verify-db.sh
 ```
 
-That runner overrides inherited database settings, unsets `JDBC_URL`, and starts a temporary PostgreSQL database. CI also retains its isolated PostgreSQL setup. Supabase remains an alternative managed PostgreSQL provider discussed in the [web enhancement approach](../FURTHER_ENHANCEMENTS.md).
+That runner overrides inherited database settings, unsets `JDBC_URL`, and starts a temporary PostgreSQL database. The browser runner disables the private `.env` import and supplies its isolated test JDBC URL explicitly. CI also retains its isolated PostgreSQL setup. Supabase remains an alternative managed PostgreSQL provider discussed in the [web enhancement approach](../FURTHER_ENHANCEMENTS.md).

@@ -20,14 +20,15 @@ import java.sql.SQLException;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /** Wires the existing console-era services and JDBC repositories as Spring beans. */
 @Configuration
 public class WebBeans {
 
     @Bean
-    ConnectionFactory connectionFactory() {
-        return DatabaseManager.getInstance();
+    ConnectionFactory connectionFactory(Environment environment) {
+        return new DatabaseManager(WebDatabaseConfig.fromEnvironment(environment));
     }
 
     /** Initializes the schema during context refresh, before the web server accepts requests. */

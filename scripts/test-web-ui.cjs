@@ -1,0 +1,259 @@
+// Real Chromium smoke test. Run through verify-web-ui.sh against isolated PostgreSQL.
+const assert = require('node:assert/strict');
+const {spawn} = require('node:child_process');
+const {mkdtempSync, rmSync, writeFileSync} = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const base = process.env.WEB_SMOKE_URL;
+if (!base || !['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) {
+  throw new Error('Set WEB_SMOKE_URL to the isolated test app on localhost.');
+}
+const executable = process.env.WEB_BROWSER_BIN;
+if (!executable) throw new Error('Set WEB_BROWSER_BIN to a Chromium executable.');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(check, label) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await delay(80);
+  }
+  throw new Error('Timed out: ' + label);
+}
+const profile = mkdtempSync(path.join(os.tmpdir(), 'classroom-ui-browser-'));
+const chrome = spawn(executable, ['--headless', '--no-sandbox', '--disable-gpu',
+  '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], {stdio:['ignore','ignore','pipe']});
+let endpoint, browserLog = '', socket, startupFailure;
+chrome.on('error', error => { startupFailure = error; });
+chrome.on('exit', code => { startupFailure ||= new Error('Chromium exited: ' + code + '\n' + browserLog); });
+chrome.stderr.on('data', data => {
+  browserLog += data;
+  endpoint ||= browserLog.match(/DevTools listening on (ws:\/\/\S+)/)?.[1];
+});
+const errors = [];
+async function run() {
+  await until(() => { if (startupFailure) throw startupFailure; return endpoint; }, 'Chromium debugger startup');
+  socket = new WebSocket(endpoint);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, {once:true});
+    socket.addEventListener('error', reject, {once:true});
+  });
+  let nextId = 0;
+  const pending = new Map();
+  socket.addEventListener('message', ({data}) => {
+    const message = JSON.parse(data);
+    if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.text);
+    const request = pending.get(message.id);
+    if (request) {
+      pending.delete(message.id);
+      clearTimeout(request.timer);
+      message.error ? request.reject(new Error(JSON.stringify(message.error))) : request.resolve(message.result);
+    }
+  });
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const id = ++nextId;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, 15000);
+    pending.set(id, {resolve, reject, timer});
+    socket.send(JSON.stringify({id, method, params, ...(sessionId ? {sessionId} : {})}));
+  });
+  const {targetId} = await send('Target.createTarget', {url:'about:blank'});
+  const {sessionId} = await send('Target.attachToTarget', {targetId, flatten:true});
+  const command = (method, params) => send(method, params, sessionId);
+  await command('Runtime.enable');
+  await command('Page.enable');
+  await command('Emulation.setTimezoneOverride', {timezoneId:'America/Los_Angeles'});
+  await command('Emulation.setDeviceMetricsOverride', {width:1280, height:900, deviceScaleFactor:1, mobile:false});
+  async function evaluate(fn, ...args) {
+    const response = await command('Runtime.evaluate', {
+      expression:`(${fn.toString()})(...${JSON.stringify(args)})`, awaitPromise:true, returnByValue:true
+    });
+    if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception?.description || response.exceptionDetails.text);
+    return response.result.value;
+  }
+  const text = selector => evaluate(selector => document.querySelector(selector)?.textContent || '', selector);
+  const waitText = (selector, phrase) => until(async () => (await text(selector)).includes(phrase), selector + ': ' + phrase);
+  const click = selector => evaluate(selector => {
+    const el = document.querySelector(selector);
+    if (!el || el.disabled) throw new Error('Missing/disabled action: ' + selector);
+    el.click();
+  }, selector);
+  const fill = (selector, value) => evaluate((selector, value) => {
+    const el = document.querySelector(selector);
+    el.value = value;
+    el.dispatchEvent(new Event('input', {bubbles:true}));
+    el.dispatchEvent(new Event('change', {bubbles:true}));
+  }, selector, value);
+  const nav = tab => click(`nav button[data-tab="${tab}"]`);
+  async function press(key, code, windowsVirtualKeyCode, modifiers = 0) {
+    await command('Input.dispatchKeyEvent', {type:'keyDown', key, code, windowsVirtualKeyCode, modifiers,
+      ...(key === 'Enter' ? {text:'\r', unmodifiedText:'\r'} : {})});
+    await command('Input.dispatchKeyEvent', {type:'keyUp', key, code, windowsVirtualKeyCode, modifiers});
+  }
+  await command('Page.navigate', {url:base});
+  await waitText('#c-list', 'No customers');
+  // Use native keyboard events for navigation and form submission, not DOM clicks alone.
+  await evaluate(() => document.querySelector('nav button[data-tab="customers"]').focus());
+  await press('Tab', 'Tab', 9);
+  assert.equal(await evaluate(() => document.activeElement.dataset.tab), 'classrooms');
+  await press('Enter', 'Enter', 13);
+  await waitText('#r-list', 'Training Room 01');
+  assert.equal(await evaluate(() => document.querySelector('#classrooms').classList.contains('active')), true);
+  await press('Tab', 'Tab', 9, 8);
+  await press('Enter', 'Enter', 13);
+  assert.equal(await evaluate(() => document.querySelector('#customers').classList.contains('active')), true);
+  await nav('schedule');
+  await waitText('#sc-list', 'No upcoming bookings.');
+  await fill('#sc-scope', 'customer');
+  await waitText('#sc-list', 'No customers available');
+  assert.equal(await evaluate(() => document.querySelector('#sc-id').disabled), true);
+  await nav('customers');
+  await fill('#c-name', 'Alice');
+  await fill('#c-email', 'alice@example.test');
+  await evaluate(() => document.querySelector('#c-email').focus());
+  await press('Enter', 'Enter', 13);
+  await waitText('#c-list', 'alice@example.test');
+  // Duplicate customer: server validation leaves values and focus available for recovery.
+  await fill('#c-name', 'Alice');
+  await fill('#c-email', 'alice@example.test');
+  await click('#c-submit');
+  await waitText('#c-msg', 'already exists');
+  assert.equal(await evaluate(() => document.querySelector('#c-name').value), 'Alice');
+  assert.equal(await evaluate(() => document.activeElement.id), 'c-msg');
+  console.log('PASS keyboard navigation/submission, empty schedules, customer registration and validation recovery');
+
+  await nav('classrooms');
+  await waitText('#r-list', 'Training Room 01');
+  await waitText('#r-equipment-hint', 'WHITEBOARD');
+  await fill('#r-name', 'Training Room 21');
+  await fill('#r-cap', '16');
+  await fill('#r-eq', 'PROJECTOR, WHITEBOARD');
+  await fill('#r-acc', 'true');
+  await click('#r-submit');
+  await waitText('#r-list', 'Training Room 21');
+  await click('[aria-label="Edit Training Room 21"]');
+  await fill('#r-cap', '18');
+  await click('#r-submit');
+  await waitText('#r-msg', 'updated');
+  await until(async () => await evaluate(() => [...document.querySelectorAll('#r-list tr')]
+    .some(row => row.textContent.includes('Training Room 21') && row.cells[2].textContent === '18')), 'updated classroom capacity');
+  // Create/delete an unbooked room to exercise the other inventory action.
+  await fill('#r-name', 'Training Room 22');
+  await click('#r-submit');
+  await waitText('#r-list', 'Training Room 22');
+  await click('[aria-label="Delete Training Room 22"]');
+  await waitText('#r-msg', 'deleted');
+  await until(async () => !(await text('#r-list')).includes('Training Room 22'), 'deleted classroom');
+  await waitText('#r-list', 'Training Room 21');
+  console.log('PASS classroom create/edit/delete');
+
+  await click('[aria-label="Book Training Room 21"]');
+  await fill('#s-eq', 'WHITEBOARD');
+  await fill('#s-start', '2027-03-10T09:00');
+  await fill('#s-end', '2027-03-10T10:00');
+  await click('#s-submit');
+  await waitText('#s-list', 'Training Room 21');
+  await click('#s-list button');
+  await until(async () => await evaluate(() => !document.querySelector('#b-submit').disabled), 'customer selection');
+  await click('#b-register');
+  await fill('#c-name', 'Bob');
+  await fill('#c-email', 'bob@example.test');
+  await click('#c-submit');
+  await until(async () => await evaluate(() => document.querySelector('#search').classList.contains('active')
+    && document.querySelector('#b-customer').selectedOptions[0]?.textContent.includes('Bob')), 'return from customer registration');
+  assert.match(await text('#b-room'), /21 — Training Room 21/);
+  await evaluate(() => {
+    const select = document.querySelector('#b-customer');
+    select.value = [...select.options].find(option => option.textContent.includes('alice@example.test')).value;
+  });
+  console.log('PASS register a customer during booking and retain selected room/time');
+  await fill('#b-name', 'Alice');
+  await fill('#b-email', 'alice@example.test');
+  await fill('#b-comments', 'Morning training');
+  // Another request books the selected slot after availability was checked.
+  await evaluate(async () => {
+    const customers = await fetch('/api/customers').then(r => r.json());
+    const rooms = await fetch('/api/classrooms').then(r => r.json());
+    const room = rooms.find(r => r.name === 'Training Room 21');
+    const body = {customerId:customers[0].id, classroomId:room.id, bookingUserName:'Alex',
+      bookingUserEmail:'alex@example.test', startsAt:'2027-03-10T08:00:00Z', endsAt:'2027-03-10T09:00:00Z'};
+    const response = await fetch('/api/bookings', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    if (response.status !== 201) throw new Error('Conflict fixture failed');
+    return (await response.json()).id;
+  });
+  await click('#b-submit');
+  await waitText('#b-msg', 'already booked');
+  assert.equal(await evaluate(() => document.querySelector('#b-name').value), 'Alice');
+  await fill('#s-start', '2027-03-10T10:00');
+  await fill('#s-end', '2027-03-10T11:00');
+  await click('#s-submit');
+  await waitText('#s-list', 'Training Room 21');
+  await click('#s-list button');
+  await until(async () => await evaluate(() => !document.querySelector('#b-submit').disabled), 'customer reload');
+  await click('#b-submit');
+  await waitText('#booking-confirmation', 'Booking confirmed');
+  const confirmation = await text('#booking-confirmation');
+  assert.match(confirmation, /Classroom nr: 21 — Training Room 21/);
+  assert.match(confirmation, /Customer nr: 1 — Alice/);
+  assert.match(confirmation, /2027-03-10 10:00/);
+  assert.doesNotMatch(confirmation, /[a-f0-9]{8}-[a-f0-9]{4}-/i);
+  console.log('PASS search, conflict recovery, booking, classroom confirmation without UUIDs');
+
+  await nav('schedule');
+  await waitText('#sc-list', 'Morning training');
+  assert.doesNotMatch(await text('#sc-list'), /[a-f0-9]{8}-[a-f0-9]{4}-/i);
+  assert.match(await text('#sc-list'), /21 — Training Room 21/);
+  assert.match(await text('#sc-list'), /1 — Alice/);
+  for (const scope of ['classroom','customer']) {
+    await fill('#sc-scope', scope);
+    await until(async () => await evaluate(() => !document.querySelector('#sc-id').disabled), 'schedule choices');
+    if (scope === 'classroom') {
+      await evaluate(() => {
+        const select = document.querySelector('#sc-id');
+        select.value = [...select.options].find(o => o.textContent === '21 — Training Room 21').value;
+        select.dispatchEvent(new Event('change', {bubbles:true}));
+      });
+    }
+    await waitText('#sc-list', 'Morning training');
+  }
+  await command('Page.reload', {ignoreCache:true});
+  await waitText('#c-list', 'Alice');
+  await nav('schedule');
+  await waitText('#sc-list', 'Morning training');
+  await nav('classrooms');
+  await waitText('#r-list', 'Training Room 21');
+  await click('[aria-label="Delete Training Room 21"]');
+  await waitText('#r-msg', 'bookings cannot be deleted');
+  assert.match(await text('#r-list'), /Training Room 21/);
+  console.log('PASS all schedule scopes, reload persistence, booked-room deletion feedback');
+
+  await nav('search');
+  await fill('#s-start', '2027-03-28T02:30');
+  await fill('#s-end', '2027-03-28T04:00');
+  await click('#s-submit');
+  await waitText('#s-msg', 'does not exist');
+  await fill('#s-start', '2027-10-31T02:30');
+  await fill('#s-end', '2027-10-31T04:00');
+  await click('#s-submit');
+  await waitText('#s-msg', 'occurs twice');
+  await command('Emulation.setDeviceMetricsOverride', {width:375,height:812,deviceScaleFactor:1,mobile:false});
+  for (const tab of ['customers','classrooms','search','schedule']) {
+    await nav(tab);
+    assert.equal(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'Horizontal page overflow: ' + tab);
+    assert.deepEqual(await evaluate(() => [...document.querySelectorAll('.tab.active input:not([type="hidden"]), .tab.active select')]
+      .filter(el => !document.querySelector(`label[for="${el.id}"]`)).map(el => el.id)), []);
+  }
+  assert.deepEqual(errors, [], 'Browser script errors');
+  console.log('PASS Stockholm DST handling, mobile layout, and labelled controls');
+  if (process.env.WEB_SMOKE_SCREENSHOT) {
+    await nav('schedule');
+    await waitText('#sc-list', 'Morning training');
+    const shot = await command('Page.captureScreenshot', {format:'png'});
+    writeFileSync(process.env.WEB_SMOKE_SCREENSHOT, Buffer.from(shot.data, 'base64'));
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
+  socket?.close();
+  chrome.kill('SIGTERM');
+  await delay(200);
+  rmSync(profile, {recursive:true, force:true});
+});

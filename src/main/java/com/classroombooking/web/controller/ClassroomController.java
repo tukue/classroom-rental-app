@@ -4,7 +4,8 @@ import com.classroombooking.application.classroom.ClassroomService;
 import com.classroombooking.domain.model.Classroom;
 import com.classroombooking.web.dto.Dtos.ClassroomRequest;
 import java.util.List;
-import java.util.Map;
+import com.classroombooking.web.dto.Responses.ClassroomResponse;
+import com.classroombooking.web.dto.Responses.EquipmentResponse;
 import java.util.UUID;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -30,31 +31,26 @@ public class ClassroomController {
     }
 
     @GetMapping("/classrooms")
-    public List<Map<String, Object>> listClassrooms() {
+    public List<ClassroomResponse> listClassrooms() {
         return classroomService.listClassrooms().stream()
-                .map(ClassroomController::toMap)
+                .map(ClassroomResponse::from)
                 .toList();
     }
 
     @PostMapping("/classrooms")
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> create(@Valid @RequestBody ClassroomRequest request) {
+    public ClassroomResponse create(@Valid @RequestBody ClassroomRequest request) {
         Classroom classroom = classroomService.create(
                 request.name(), request.seatingCapacity(),
                 request.equipment() == null ? List.of() : request.equipment(),
                 request.accessible());
-        return toMap(classroom);
+        return ClassroomResponse.from(classroom);
     }
 
     @PutMapping("/classrooms/{id}")
-    public Map<String, Object> update(@PathVariable UUID id, @Valid @RequestBody ClassroomRequest request) {
-        classroomService.update(id, request.name(), request.seatingCapacity(),
-                request.equipment() == null ? List.of() : request.equipment(),
-                request.accessible());
-        return toMap(classroomService.listClassrooms().stream()
-                .filter(classroom -> classroom.id().equals(id))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Classroom not found.")));
+    public ClassroomResponse update(@PathVariable UUID id, @Valid @RequestBody ClassroomRequest request) {
+        return ClassroomResponse.from(classroomService.update(id, request.name(), request.seatingCapacity(),
+                request.equipment() == null ? List.of() : request.equipment(), request.accessible()));
     }
 
     @DeleteMapping("/classrooms/{id}")
@@ -64,23 +60,7 @@ public class ClassroomController {
     }
 
     @GetMapping("/equipment")
-    public List<Map<String, Object>> listEquipment() {
-        return classroomService.listEquipment().stream()
-                .map(equipment -> Map.<String, Object>of(
-                        "id", equipment.id(),
-                        "name", equipment.name()))
-                .toList();
-    }
-
-    private static Map<String, Object> toMap(Classroom classroom) {
-        List<Map<String, Object>> equipment = classroom.equipment().stream()
-                .map(item -> Map.<String, Object>of("id", item.id(), "name", item.name()))
-                .toList();
-        return Map.of(
-                "id", classroom.id(),
-                "name", classroom.name(),
-                "seatingCapacity", classroom.seatingCapacity(),
-                "accessible", classroom.accessible(),
-                "equipment", equipment);
+    public List<EquipmentResponse> listEquipment() {
+        return classroomService.listEquipment().stream().map(EquipmentResponse::from).toList();
     }
 }

@@ -1,6 +1,8 @@
 package com.classroombooking.presentation.console;
 
 import com.classroombooking.application.persistence.PersistenceException;
+import com.classroombooking.application.classroom.ClassroomNotFoundException;
+import com.classroombooking.application.classroom.ClassroomInUseException;
 import com.classroombooking.domain.model.Classroom;
 import com.classroombooking.domain.model.Customer;
 
@@ -76,7 +78,8 @@ public final class ConsoleMenu {
                     }
                     default -> view.showError("Choose one of the listed menu options.");
                 }
-            } catch (IllegalArgumentException | PersistenceException exception) {
+            } catch (IllegalArgumentException | PersistenceException
+                     | ClassroomNotFoundException | ClassroomInUseException exception) {
                 view.showError(exception.getMessage());
             }
         }

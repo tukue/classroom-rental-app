@@ -3,7 +3,7 @@ package com.classroombooking.web.controller;
 import com.classroombooking.application.booking.BookingScheduleService;
 import com.classroombooking.domain.model.Booking;
 import java.util.List;
-import java.util.Map;
+import com.classroombooking.web.dto.Responses.ScheduledBookingResponse;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,7 +22,7 @@ public class BookingScheduleController {
     }
 
     @GetMapping("/upcoming")
-    public List<Map<String, Object>> upcoming(
+    public List<ScheduledBookingResponse> upcoming(
             @RequestParam(defaultValue = "all") String scope,
             @RequestParam(required = false) UUID id) {
         List<Booking> bookings = switch (scope) {
@@ -35,7 +35,7 @@ public class BookingScheduleController {
                     "scope must be one of: all, classroom, customer.");
         };
         return bookings.stream()
-                .map(BookingScheduleController::toMap)
+                .map(ScheduledBookingResponse::from)
                 .toList();
     }
 
@@ -46,14 +46,4 @@ public class BookingScheduleController {
         return id;
     }
 
-    private static Map<String, Object> toMap(Booking booking) {
-        return Map.of(
-                "id", booking.id(),
-                "customerId", booking.customerId(),
-                "bookingUserId", booking.bookingUserId(),
-                "classroomId", booking.classroomId(),
-                "startsAt", booking.startsAt().toString(),
-                "endsAt", booking.endsAt().toString(),
-                "comments", booking.comments() == null ? "" : booking.comments());
-    }
 }

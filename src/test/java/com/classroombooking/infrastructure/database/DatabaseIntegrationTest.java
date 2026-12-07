@@ -199,6 +199,44 @@ class DatabaseIntegrationTest {
     }
 
     @Test
+    void updatingCustomerToAnExistingEmailIsRejectedWithoutChangingEitherCustomer() throws Exception {
+        DatabaseManager databaseManager = DatabaseManager.getInstance();
+        new DatabaseInitializer(databaseManager).initialize();
+        CustomerRepository repository = new JdbcCustomerRepository(databaseManager);
+        String suffix = UUID.randomUUID().toString();
+        Customer alice = new IndividualCustomer(UUID.randomUUID(), "Alice", "alice-" + suffix + "@example.test");
+        Customer bob = new IndividualCustomer(UUID.randomUUID(), "Bob", "bob-" + suffix + "@example.test");
+        repository.save(alice);
+        try {
+            repository.save(bob);
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> repository.update(new IndividualCustomer(bob.id(), "Bob updated", alice.email())));
+
+            assertEquals("An account with that email already exists.", error.getMessage());
+            assertEquals("23505", assertInstanceOf(SQLException.class, error.getCause()).getSQLState());
+            assertEquals(alice, repository.findById(alice.id()).orElseThrow());
+            assertEquals(bob, repository.findById(bob.id()).orElseThrow());
+        } finally {
+            repository.deleteById(bob.id());
+            repository.deleteById(alice.id());
+        }
+    }
+
+    @Test
+    void updatingAnUnknownCustomerReportsAClientError() throws Exception {
+        DatabaseManager databaseManager = DatabaseManager.getInstance();
+        new DatabaseInitializer(databaseManager).initialize();
+        CustomerRepository repository = new JdbcCustomerRepository(databaseManager);
+        Customer missing = new IndividualCustomer(UUID.randomUUID(), "Alice", "alice@example.test");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> repository.update(missing));
+
+        assertEquals("Customer was not found.", error.getMessage());
+        assertTrue(repository.findById(missing.id()).isEmpty());
+    }
+
+    @Test
     void customerRegistrationLoadsUpdatesAndDeletesBothCustomerTypes() throws Exception {
         DatabaseManager databaseManager = DatabaseManager.getInstance();
         new DatabaseInitializer(databaseManager).initialize();
