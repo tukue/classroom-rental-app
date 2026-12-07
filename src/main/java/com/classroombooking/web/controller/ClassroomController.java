@@ -6,6 +6,7 @@ import com.classroombooking.web.dto.Dtos.ClassroomRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,7 +38,7 @@ public class ClassroomController {
 
     @PostMapping("/classrooms")
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> create(@RequestBody ClassroomRequest request) {
+    public Map<String, Object> create(@Valid @RequestBody ClassroomRequest request) {
         Classroom classroom = classroomService.create(
                 request.name(), request.seatingCapacity(),
                 request.equipment() == null ? List.of() : request.equipment(),
@@ -46,7 +47,7 @@ public class ClassroomController {
     }
 
     @PutMapping("/classrooms/{id}")
-    public Map<String, Object> update(@PathVariable UUID id, @RequestBody ClassroomRequest request) {
+    public Map<String, Object> update(@PathVariable UUID id, @Valid @RequestBody ClassroomRequest request) {
         classroomService.update(id, request.name(), request.seatingCapacity(),
                 request.equipment() == null ? List.of() : request.equipment(),
                 request.accessible());

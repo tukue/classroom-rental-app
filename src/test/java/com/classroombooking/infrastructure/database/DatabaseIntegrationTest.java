@@ -8,7 +8,6 @@ import com.classroombooking.application.classroom.ClassroomService;
 import com.classroombooking.application.customer.CustomerService;
 import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
 import com.classroombooking.application.roomsearch.RoomSearchService;
-import com.classroombooking.application.persistence.PersistenceException;
 import com.classroombooking.domain.model.Booking;
 import com.classroombooking.domain.model.BookingRequest;
 import com.classroombooking.domain.model.BookingUser;
@@ -159,7 +158,7 @@ class DatabaseIntegrationTest {
     }
 
     @Test
-    void customerRepositoryReturnsSafeMessageForDatabaseConstraintErrors() throws Exception {
+    void customerRepositoryReturnsSafeMessageForDuplicateEmail() throws Exception {
         DatabaseManager databaseManager = DatabaseManager.getInstance();
         new DatabaseInitializer(databaseManager).initialize();
         CustomerRepository repository = new JdbcCustomerRepository(databaseManager);
@@ -168,11 +167,11 @@ class DatabaseIntegrationTest {
 
         repository.save(customer);
         try {
-            PersistenceException exception = assertThrows(PersistenceException.class,
+            IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                     () -> repository.save(new IndividualCustomer(UUID.randomUUID(),
                             "Duplicate Customer", email)));
 
-            assertEquals("Customer could not be saved. Please try again.", exception.getMessage());
+            assertEquals("An account with that email already exists.", exception.getMessage());
             assertTrue(exception.getCause() instanceof SQLException);
             assertTrue(!exception.getMessage().contains("customers_email_key"));
         } finally {

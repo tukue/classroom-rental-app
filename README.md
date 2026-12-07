@@ -17,6 +17,7 @@ Booking creation validates the selected customer and room, checks room requireme
 - [UML class diagram and domain design](docs/uml-design.md)
 - [MVC architecture and relational database model](docs/architecture.md)
 - [Feature-by-feature implementation plan](docs/implementation-plan.md)
+- [Gradual Spring Boot web application plan](docs/spring-boot-migration-plan.md)
 - [Prioritized improvements and their impact](IMPROVEMENTS.md)
 
 ## Implementation assessment
@@ -174,6 +175,10 @@ java -jar target/classroom-booking-system-1.0.0-SNAPSHOT-web.jar    # web (Sprin
 
 Errors return JSON: `{"error": "..."}`. Timestamps are ISO-8601 `OffsetDateTime` values.
 
+The web API validates required names, customer types, email formats, booking IDs/timestamps, positive classroom capacity, and nonblank equipment entries. Invalid request bodies and query/path parameters return JSON `400` responses; multiple payload validation messages are deduplicated and sorted. Booking time ordering, room requirements, and availability remain checked by the shared domain/services. Persistence failures return a generic `500` message while diagnostic details are logged on the server.
+
+For booking creation, omitted or zero `minCapacity` defaults to 1; negative values are rejected. Equipment and comments may be omitted, and accessibility defaults to false. Web test customer fixtures use Alice (`alice@example.test`).
+
 The web layer reuses the existing services and JDBC repositories; `WebBeans` wires them as Spring beans, and `ApiExceptionAdvice` maps `IllegalArgumentException`/`EquipmentNotRegisteredException` to `400` and `BookingDuplicateException` to `409`. Authentication is not part of this layer yet.
 
 ## Console features
@@ -210,7 +215,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-07, after the Spring Boot web layer): **132 tests passed (1 skipped without a database), 92.38% line coverage** with `-Ddb.integration=true`. The 90% threshold is unchanged. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) covering every REST endpoint, success and error paths, plus the existing console, domain, service, and PostgreSQL integration tests.
+Latest full verification (2026-12-07, after phase 2 API validation): **166 tests passed, 1 connection smoke test skipped, 91.59% line coverage** using `bash scripts/verify-db.sh` with isolated PostgreSQL and `-Ddb.integration=true`. The 90% threshold is unchanged. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) covering every REST endpoint, success and error paths, plus the existing console, domain, service, and PostgreSQL integration tests.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 

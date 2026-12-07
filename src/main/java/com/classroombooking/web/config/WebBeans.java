@@ -15,8 +15,9 @@ import com.classroombooking.infrastructure.persistence.JdbcBookingUserRepository
 import com.classroombooking.infrastructure.persistence.JdbcClassroomRepository;
 import com.classroombooking.infrastructure.persistence.JdbcCustomerRepository;
 import com.classroombooking.infrastructure.persistence.JdbcEquipmentRepository;
+import java.io.IOException;
+import java.sql.SQLException;
 import java.time.Clock;
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -29,14 +30,17 @@ public class WebBeans {
         return DatabaseManager.getInstance();
     }
 
+    /** Initializes the schema during context refresh, before the web server accepts requests. */
     @Bean
     DatabaseInitializer databaseInitializer(ConnectionFactory connectionFactory) {
-        return new DatabaseInitializer(connectionFactory);
-    }
-
-    @Bean
-    CommandLineRunner initializeDatabase(DatabaseInitializer initializer) {
-        return args -> initializer.initialize();
+        DatabaseInitializer initializer = new DatabaseInitializer(connectionFactory);
+        try {
+            initializer.initialize();
+        } catch (SQLException | IOException exception) {
+            throw new IllegalStateException(
+                    "Database initialization failed. Check its configuration and logs.", exception);
+        }
+        return initializer;
     }
 
     @Bean

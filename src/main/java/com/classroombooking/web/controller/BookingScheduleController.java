@@ -26,11 +26,13 @@ public class BookingScheduleController {
             @RequestParam(defaultValue = "all") String scope,
             @RequestParam(required = false) UUID id) {
         List<Booking> bookings = switch (scope) {
+            case "all" -> scheduleService.allUpcoming();
             case "classroom" -> scheduleService.upcomingByClassroom(
                     requireId(id, "classroom id is required for scope=classroom"));
             case "customer" -> scheduleService.upcomingByCustomer(
                     requireId(id, "customer id is required for scope=customer"));
-            default -> scheduleService.allUpcoming();
+            default -> throw new IllegalArgumentException(
+                    "scope must be one of: all, classroom, customer.");
         };
         return bookings.stream()
                 .map(BookingScheduleController::toMap)
