@@ -9,8 +9,8 @@ The project already has a working web application structure. Continue improving 
 | Area | Implemented baseline | Remaining work |
 | --- | --- | --- |
 | Boot application | `ClassroomBookingWebApplication`, web dependency, `WebBeans`, configurable HTTP port | Improve configuration and operational readiness |
-| REST endpoints | Customer registration/listing, classroom CRUD, equipment listing, room search, booking creation, upcoming schedules | Complete input validation and define stable response contracts |
-| Browser interface | Static `index.html` with Customers, Classrooms, Search & Book, and Schedule tabs | Verify complete browser workflows, accessibility, and error recovery |
+| REST endpoints | Customer registration/listing, classroom CRUD, equipment listing, room search, booking creation, upcoming schedules | Validation and typed response contracts completed in phases 2–3 |
+| Browser interface | Static HTML/CSS/JavaScript with Customers, Classrooms, Book a room, and Schedule tabs; phase 3 browser flows verified | Access control and operational deployment in later phases |
 | Business rules | Shared domain records and application services validate room requirements, time ranges, customer selection, and availability | Preserve rules across both entry points |
 | Persistence | PostgreSQL JDBC repositories, transactional booking writes, database overlap constraints | Add pooled web connections and controlled schema migrations |
 | Errors | Advice returns JSON errors for domain failures and HTTP 409 for booking conflicts | Normalize malformed-body and parameter errors; hide internal persistence details |
@@ -47,7 +47,7 @@ Status: implemented and verified (2026-12-07).
 
 ## Phase 3 — Stabilize API responses and browser workflows
 
-Status: next implementation phase. Depends on phase 2.
+Status: **complete and verified (2026-12-07)**. Customer/classroom numbers are UI list numbers; UUIDs stay internal. Permanent reference numbers would be a separate database change. The requested BLACKBOARD equipment catalog entry and discoverable equipment lists are included. Depends on phase 2.
 
 - Replace controller response maps with explicit response DTOs, retaining field names and status codes consumed by the UI.
 - Define how missing classroom resources and deletion of booked classrooms are reported, then implement and test the agreed HTTP behavior.
@@ -57,11 +57,21 @@ Status: next implementation phase. Depends on phase 2.
 - Display booking times consistently in `Europe/Stockholm`; send offset-bearing API timestamps and handle daylight-saving transitions explicitly.
 - Check labels, keyboard navigation, focus after errors, and narrow-screen layout.
 
+Implementation evidence (2026-12-07):
+
+- Controllers return explicit response records with the existing JSON fields. Missing classroom mutations return 404; booked-classroom deletion returns 409.
+- Static HTML, JavaScript, and CSS are separate assets. Customers can register during a booking and return to it; classrooms can be created, edited, deleted, or selected for booking. Confirmations and schedules display human-readable labels without UUIDs.
+- BLACKBOARD is added once using a separate seed marker, including when the existing demonstration inventory has already been initialized. Existing room equipment is preserved; the upgrade path and repeated initialization are covered by PostgreSQL integration tests.
+- All booking input/display uses Europe/Stockholm, with skipped/repeated daylight-saving times rejected. Loading/error/empty states, focused errors, submission guards, labelled controls, and mobile table scrolling are implemented.
+- Managed web startup uses `scripts/run-web-neon.sh` (or its Windows wrapper) and the existing private `.env` JDBC URL, with no fallback when required managed settings are missing. The configured connection passed the server-enforced read-only connection test; regression/browser fixtures remained in disposable databases.
+- `bash scripts/verify-db.sh`: 180 tests run, 179 passed, 1 connection test skipped; 91.88% line coverage; package and coverage gate passed.
+- `node scripts/test-web-booking.cjs`: 21 checks passed. `bash scripts/verify-web-ui.sh`: real Chromium walkthrough passed against disposable PostgreSQL, including keyboard navigation and form submission, empty schedules, registration during booking, inventory CRUD, blackboard selection/search, conflict recovery, numbered confirmation without UUIDs, all schedule scopes, reload persistence, booked-room deletion feedback, timezone conversion, labels, and narrow-screen layout.
+
 **Done when:** all current features work through the browser, a booking survives reload, conflicts are understandable, and UI/API contract checks pass.
 
 ## Phase 4 — Adapt database configuration for the web runtime
 
-Depends on phase 3. Deliver connection management and migrations in separate changes.
+Status: next implementation phase. Depends on phase 3. Deliver connection management and migrations in separate changes.
 
 - Introduce Spring-managed datasource configuration and connection pooling for the web app, adapting the existing `ConnectionFactory` port so JDBC repositories remain reusable.
 - Keep repository SQL and transaction ownership intact during the connection change. Do not add a second transaction mechanism around manual booking transactions without an explicit redesign.
@@ -84,9 +94,24 @@ Depends on phase 4; add relevant tests throughout earlier phases too.
 
 **Done when:** a clean checkout passes the documented CI checks and the critical browser and database workflows are reproducible.
 
+## Separate pre-deployment task — TypeScript frontend migration
+
+Status: deferred at the user's request; complete this as a separate focused change before deployment. Phase 3 continues to use the verified JavaScript frontend. A partial TypeScript draft is preserved outside the repository; it is not part of the current application build.
+
+Scope and acceptance:
+
+1. Move browser application logic from `src/main/resources/static/app.js` into TypeScript source under `src/main/frontend`, retaining the current HTML/CSS and UI behavior.
+2. Define request/response, booking-state, directory-number, and DOM element types. Enable strict null and indexed-access checks; retain runtime/server validation.
+3. Pin TypeScript with `package.json` and a lockfile. Compile into generated Maven resources so Spring Boot still serves `/app.js`; keep generated JavaScript out of source control.
+4. Integrate dependency installation, type checking, and asset compilation into Maven, CI, and normal web startup on Windows/Linux. Check compatibility with the chosen compiler's supported options.
+5. Run the existing 21 frontend checks against the compiled output and the complete isolated browser walkthrough, including numbered confirmation, schedule scopes, blackboard selection, Stockholm/DST handling, keyboard navigation, and registration during booking.
+6. Run a clean Maven verification against disposable PostgreSQL and retain greater than 90% line coverage. Confirm the packaged web JAR contains compiled assets. Regression tests must not write to the managed training database.
+
+**Done when:** strict type checking, frontend tests, browser tests, clean packaging, and the coverage gate all pass, with deployment still a separate action.
+
 ## Phase 6 — Prepare deployment and access control
 
-Depends on phase 5. Confirm the deployment audience before choosing authentication.
+Depends on phase 5 and completion of the separate TypeScript migration task. Confirm the deployment audience before choosing authentication.
 
 - For shared use, define staff/administrator roles, introduce authentication and authorization, and test protected operations. Choose CSRF handling to match the authentication mechanism.
 - Add a minimal health/readiness endpoint, structured server logs, and safe client-facing failures.

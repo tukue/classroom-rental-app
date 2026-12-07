@@ -84,7 +84,7 @@ classDiagram
     Classroom "1" <-- "0..*" Booking : classroomId
 ```
 
-`Customer` is a sealed interface permitting `CompanyCustomer` and `IndividualCustomer`. Both implement the same identity/contact contract and can be used polymorphically through that interface. Equipment is a database-backed record, not an enum; the starter catalog contains `PROJECTOR` and `WHITEBOARD`. Classroom and requirement constructors copy equipment into immutable sets. Validation is split between constructors, application services, and database constraints; customer registration validates names and emails in `CustomerService`.
+`Customer` is a sealed interface permitting `CompanyCustomer` and `IndividualCustomer`. Both implement the same identity/contact contract and can be used polymorphically through that interface. Equipment is a database-backed record, not an enum; the starter catalog contains `PROJECTOR`, `WHITEBOARD`, and `BLACKBOARD`. Classroom and requirement constructors copy equipment into immutable sets. Validation is split between constructors, application services, and database constraints; customer registration validates names and emails in `CustomerService`.
 
 ## Services, controllers, and persistence
 

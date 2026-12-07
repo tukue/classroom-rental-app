@@ -108,6 +108,29 @@ class DatabaseIntegrationTest {
     }
 
     @Test
+    void blackboardCatalogUpgradeIsRepeatableOnAnAlreadySeededDatabase() throws Exception {
+        DatabaseManager databaseManager = DatabaseManager.getInstance();
+        DatabaseInitializer initializer = new DatabaseInitializer(databaseManager);
+        initializer.initialize();
+        var rooms = new JdbcClassroomRepository(databaseManager);
+        var originalRooms = rooms.findAll();
+        // Recreate the previous catalog while keeping the original inventory marker.
+        try (var connection = databaseManager.openConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("DELETE FROM equipment WHERE name = 'BLACKBOARD'");
+            statement.executeUpdate("DELETE FROM applied_database_seeds WHERE name = 'blackboard-equipment'");
+        }
+
+        initializer.initialize();
+        initializer.initialize();
+
+        var catalog = new JdbcEquipmentRepository(databaseManager).findAll();
+        assertEquals(1, catalog.stream().filter(item -> item.name().equals("BLACKBOARD")).count());
+        assertTrue(catalog.stream().anyMatch(item -> item.name().equals("PROJECTOR")));
+        assertTrue(catalog.stream().anyMatch(item -> item.name().equals("WHITEBOARD")));
+        assertEquals(originalRooms, rooms.findAll());
+    }
+
+    @Test
     void relationalConstraintsLinkBookingsAndRejectOverlappingRoomTimes() throws Exception {
         DatabaseManager databaseManager = DatabaseManager.getInstance();
         new DatabaseInitializer(databaseManager).initialize();
@@ -196,6 +219,20 @@ class DatabaseIntegrationTest {
                 connection.rollback();
             }
         }
+    }
+
+    @Test
+    void updatingAnUnknownCustomerReportsAClientError() throws Exception {
+        DatabaseManager databaseManager = DatabaseManager.getInstance();
+        new DatabaseInitializer(databaseManager).initialize();
+        CustomerRepository repository = new JdbcCustomerRepository(databaseManager);
+        Customer missing = new IndividualCustomer(UUID.randomUUID(), "Alice", "alice@example.test");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> repository.update(missing));
+
+        assertEquals("Customer was not found.", error.getMessage());
+        assertTrue(repository.findById(missing.id()).isEmpty());
     }
 
     @Test

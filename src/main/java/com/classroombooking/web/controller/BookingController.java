@@ -6,7 +6,7 @@ import com.classroombooking.domain.model.Booking;
 import com.classroombooking.domain.model.BookingRequest;
 import com.classroombooking.domain.model.RoomRequirements;
 import com.classroombooking.web.dto.Dtos.CreateBookingRequest;
-import java.util.Map;
+import com.classroombooking.web.dto.Responses.CreatedBookingResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,7 +31,11 @@ public class BookingController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> create(@Valid @RequestBody CreateBookingRequest request) {
+    public CreatedBookingResponse create(@Valid @RequestBody CreateBookingRequest request) {
+        // Direct Java calls do not run Bean Validation; preserve the same rejection here.
+        if (request.minCapacity() < 0) {
+            throw new IllegalArgumentException("minCapacity must not be negative.");
+        }
         RoomRequirements requirements = requirementsFactory.create(
                 request.minCapacity() == 0 ? 1 : request.minCapacity(),
                 request.equipment() == null ? null : String.join(",", request.equipment()),
@@ -46,16 +50,7 @@ public class BookingController {
                 requirements,
                 request.comments());
         Booking booking = bookingService.createBooking(bookingRequest);
-        return toMap(booking);
+        return CreatedBookingResponse.from(booking);
     }
 
-    private static Map<String, Object> toMap(Booking booking) {
-        return Map.of(
-                "id", booking.id(),
-                "customerId", booking.customerId(),
-                "classroomId", booking.classroomId(),
-                "startsAt", booking.startsAt().toString(),
-                "endsAt", booking.endsAt().toString(),
-                "comments", booking.comments() == null ? "" : booking.comments());
-    }
 }

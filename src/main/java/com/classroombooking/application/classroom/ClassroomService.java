@@ -33,8 +33,10 @@ public final class ClassroomService {
                 resolveEquipment(equipmentNames), accessible));
     }
 
-    public void update(UUID id, String name, int capacity, List<String> equipmentNames, boolean accessible) {
-        classrooms.update(new Classroom(id, name, capacity, resolveEquipment(equipmentNames), accessible));
+    public Classroom update(UUID id, String name, int capacity, List<String> equipmentNames, boolean accessible) {
+        Classroom classroom = new Classroom(id, name, capacity, resolveEquipment(equipmentNames), accessible);
+        classrooms.update(classroom);
+        return classroom;
     }
 
     public void delete(UUID id) {

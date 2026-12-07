@@ -92,7 +92,7 @@ public final class JdbcCustomerRepository implements CustomerRepository {
             statement.setString(3, customer.email());
             statement.setObject(4, customer.id());
             if (statement.executeUpdate() == 0) {
-                throw new PersistenceException("Customer was not found.", null);
+                throw new IllegalArgumentException("Customer was not found.");
             }
         } catch (SQLException exception) {
             throw persistenceFailure("Customer could not be updated. Please try again.", exception);

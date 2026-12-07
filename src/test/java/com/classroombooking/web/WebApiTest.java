@@ -1,6 +1,9 @@
 package com.classroombooking.web;
 
 import com.classroombooking.domain.model.Booking;
+import com.classroombooking.application.classroom.ClassroomNotFoundException;
+import com.classroombooking.application.classroom.ClassroomInUseException;
+import static org.mockito.Mockito.doThrow;
 import com.classroombooking.domain.model.Classroom;
 import com.classroombooking.domain.model.CompanyCustomer;
 import com.classroombooking.domain.model.Equipment;
@@ -32,6 +35,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -97,6 +102,8 @@ class WebApiTest {
 
         mockMvc.perform(get("/api/customers"))
                 .andExpect(status().isOk())
+                .andExpect(hasFields("/0", "id", "type", "name", "email"))
+                .andExpect(jsonPath("$[0].id").isString())
                 .andExpect(jsonPath("$[0].name").value("Acme Ltd"))
                 .andExpect(jsonPath("$[0].type").value("COMPANY"))
                 .andExpect(jsonPath("$[1].type").value("INDIVIDUAL"));
@@ -110,6 +117,7 @@ class WebApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"COMPANY\",\"name\":\"Acme\",\"email\":\"a@example.test\"}"))
                 .andExpect(status().isCreated())
+                .andExpect(hasFields("", "id", "type", "name", "email"))
                 .andExpect(jsonPath("$.type").value("COMPANY"))
                 .andExpect(jsonPath("$.name").value("Acme"));
     }
@@ -131,6 +139,7 @@ class WebApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"ROBOT\",\"name\":\"X\",\"email\":\"x@example.test\"}"))
                 .andExpect(status().isBadRequest())
+                .andExpect(hasFields("", "error"))
                 .andExpect(jsonPath("$.error").value("type must be COMPANY or INDIVIDUAL."));
     }
 
@@ -149,6 +158,9 @@ class WebApiTest {
 
         mockMvc.perform(get("/api/classrooms"))
                 .andExpect(status().isOk())
+                .andExpect(hasFields("/0", "id", "name", "seatingCapacity", "accessible", "equipment"))
+                .andExpect(hasFields("/0/equipment/0", "id", "name"))
+                .andExpect(jsonPath("$[0].accessible").isBoolean())
                 .andExpect(jsonPath("$[0].name").value("Room A"))
                 .andExpect(jsonPath("$[0].seatingCapacity").value(20))
                 .andExpect(jsonPath("$[0].equipment.length()").value(2));
@@ -164,6 +176,7 @@ class WebApiTest {
                         .content("{\"name\":\"Room B\",\"seatingCapacity\":15,"
                                 + "\"equipment\":[\"PROJECTOR\"],\"accessible\":true}"))
                 .andExpect(status().isCreated())
+                .andExpect(hasFields("", "id", "name", "seatingCapacity", "accessible", "equipment"))
                 .andExpect(jsonPath("$.name").value("Room B"));
     }
 
@@ -195,6 +208,7 @@ class WebApiTest {
                         .content("{\"name\":\"Room A2\",\"seatingCapacity\":25,"
                                 + "\"equipment\":[\"PROJECTOR\",\"WHITEBOARD\"],\"accessible\":true}"))
                 .andExpect(status().isOk())
+                .andExpect(hasFields("", "id", "name", "seatingCapacity", "accessible", "equipment"))
                 .andExpect(jsonPath("$.name").value("Room A2"))
                 .andExpect(jsonPath("$.seatingCapacity").value(25));
     }
@@ -211,6 +225,7 @@ class WebApiTest {
 
         mockMvc.perform(get("/api/equipment"))
                 .andExpect(status().isOk())
+                .andExpect(hasFields("/0", "id", "name"))
                 .andExpect(jsonPath("$[0].name").value("PROJECTOR"))
                 .andExpect(jsonPath("$[1].name").value("WHITEBOARD"));
     }
@@ -228,6 +243,8 @@ class WebApiTest {
                         .param("startsAt", START.toString())
                         .param("endsAt", END.toString()))
                 .andExpect(status().isOk())
+                .andExpect(hasFields("/0", "id", "name", "seatingCapacity", "accessible", "equipment"))
+                .andExpect(jsonPath("$[0].equipment[0]").value("PROJECTOR"))
                 .andExpect(jsonPath("$[0].name").value("Room A"));
     }
 
@@ -266,6 +283,9 @@ class WebApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(customerId, classroomId)))
                 .andExpect(status().isCreated())
+                .andExpect(hasFields("", "id", "customerId", "classroomId", "startsAt", "endsAt", "comments"))
+                .andExpect(jsonPath("$.startsAt").value(START.toString()))
+                .andExpect(jsonPath("$.endsAt").value(END.toString()))
                 .andExpect(jsonPath("$.classroomId").value(classroomId.toString()))
                 .andExpect(jsonPath("$.comments").value("web test"));
     }
@@ -323,6 +343,7 @@ class WebApiTest {
 
         mockMvc.perform(get("/api/bookings/upcoming"))
                 .andExpect(status().isOk())
+                .andExpect(hasFields("/0", "id", "customerId", "bookingUserId", "classroomId", "startsAt", "endsAt", "comments"))
                 .andExpect(jsonPath("$[0].comments").value("web test"));
     }
 
@@ -336,6 +357,7 @@ class WebApiTest {
                         .param("scope", "classroom")
                         .param("id", booking.classroomId().toString()))
                 .andExpect(status().isOk())
+                .andExpect(hasFields("/0", "id", "customerId", "bookingUserId", "classroomId", "startsAt", "endsAt", "comments"))
                 .andExpect(jsonPath("$[0].classroomId")
                         .value(booking.classroomId().toString()));
     }
@@ -350,6 +372,7 @@ class WebApiTest {
                         .param("scope", "customer")
                         .param("id", booking.customerId().toString()))
                 .andExpect(status().isOk())
+                .andExpect(hasFields("/0", "id", "customerId", "bookingUserId", "classroomId", "startsAt", "endsAt", "comments"))
                 .andExpect(jsonPath("$[0].customerId")
                         .value(booking.customerId().toString()));
     }
@@ -598,6 +621,7 @@ class WebApiTest {
                 "private database connection details", new IllegalStateException("SQL details")));
         mockMvc.perform(get("/api/customers"))
                 .andExpect(status().isInternalServerError())
+                .andExpect(hasFields("", "error"))
                 .andExpect(jsonPath("$.error").value(
                         "Unable to complete the request. Please try again later."));
     }
@@ -626,6 +650,49 @@ class WebApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").isNotEmpty());
         verifyNoInteractions(classroomRepository, bookingAvailabilityRepository);
+    }
+
+    @Test
+    void missingClassroomUpdateReturnsNotFound() throws Exception {
+        doThrow(new ClassroomNotFoundException()).when(classroomRepository).update(any());
+        mockMvc.perform(put("/api/classrooms/" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Room A\",\"seatingCapacity\":10}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Classroom not found."));
+    }
+
+    @Test
+    void missingClassroomDeletionReturnsNotFound() throws Exception {
+        doThrow(new ClassroomNotFoundException()).when(classroomRepository).deleteById(any());
+        mockMvc.perform(delete("/api/classrooms/" + UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(hasFields("", "error"))
+                .andExpect(jsonPath("$.error").value("Classroom not found."));
+    }
+
+    @Test
+    void bookedClassroomDeletionReturnsConflict() throws Exception {
+        doThrow(new ClassroomInUseException()).when(classroomRepository).deleteById(any());
+        mockMvc.perform(delete("/api/classrooms/" + UUID.randomUUID()))
+                .andExpect(status().isConflict())
+                .andExpect(hasFields("", "error"))
+                .andExpect(jsonPath("$.error").value("A classroom with bookings cannot be deleted."));
+    }
+
+    @Test
+    void servesExtractedFrontendAssets() throws Exception {
+        mockMvc.perform(get("/app.js")).andExpect(status().isOk());
+        mockMvc.perform(get("/styles.css")).andExpect(status().isOk());
+    }
+
+    private static ResultMatcher hasFields(String pointer, String... expected) {
+        return result -> {
+            var object = new ObjectMapper().readTree(result.getResponse().getContentAsString()).at(pointer);
+            Set<String> fields = new java.util.HashSet<>();
+            object.fieldNames().forEachRemaining(fields::add);
+            assertEquals(Set.of(expected), fields, "JSON contract at " + pointer);
+        };
     }
 
     private void stubBookingHappyPath(UUID customerId, UUID classroomId,

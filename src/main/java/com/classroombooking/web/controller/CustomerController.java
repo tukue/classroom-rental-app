@@ -4,7 +4,7 @@ import com.classroombooking.application.customer.CustomerService;
 import com.classroombooking.domain.model.Customer;
 import com.classroombooking.web.dto.Dtos.RegisterCustomerRequest;
 import java.util.List;
-import java.util.Map;
+import com.classroombooking.web.dto.Responses.CustomerResponse;
 import java.util.Locale;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -27,28 +27,21 @@ public class CustomerController {
     }
 
     @GetMapping
-    public List<Map<String, Object>> list() {
+    public List<CustomerResponse> list() {
         return customerService.findAllCustomers().stream()
-                .map(CustomerController::toMap)
+                .map(CustomerResponse::from)
                 .toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> register(@Valid @RequestBody RegisterCustomerRequest request) {
+    public CustomerResponse register(@Valid @RequestBody RegisterCustomerRequest request) {
         Customer customer = switch (request.type() == null ? "" : request.type().toUpperCase(Locale.ROOT)) {
             case "COMPANY" -> customerService.registerCompany(request.name(), request.email());
             case "INDIVIDUAL" -> customerService.registerIndividual(request.name(), request.email());
             default -> throw new IllegalArgumentException("type must be COMPANY or INDIVIDUAL.");
         };
-        return toMap(customer);
+        return CustomerResponse.from(customer);
     }
 
-    private static Map<String, Object> toMap(Customer customer) {
-        return Map.of(
-                "id", customer.id(),
-                "type", customer.getClass().getSimpleName().replace("Customer", "").toUpperCase(),
-                "name", customer.name(),
-                "email", customer.email());
-    }
 }

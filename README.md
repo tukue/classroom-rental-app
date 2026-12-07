@@ -18,6 +18,7 @@ Booking creation validates the selected customer and room, checks room requireme
 - [MVC architecture and relational database model](docs/architecture.md)
 - [Feature-by-feature implementation plan](docs/implementation-plan.md)
 - [Gradual Spring Boot web application plan](docs/spring-boot-migration-plan.md)
+- [Separate pre-deployment TypeScript migration task](docs/spring-boot-migration-plan.md#separate-pre-deployment-task--typescript-frontend-migration)
 - [Prioritized improvements and their impact](IMPROVEMENTS.md)
 
 ## Implementation assessment
@@ -151,15 +152,31 @@ set -a && source .env && set +a
 mvn spring-boot:run
 ```
 
-Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Search & Book**, and **Schedule**. The schema is initialized before the server accepts requests.
+To use the configured managed Neon database for the web app, run:
 
-The packaged console jar is unchanged; `spring-boot-maven-plugin` uses `<classifier>web</classifier>` so both artifacts coexist:
+```bash
+bash scripts/run-web-neon.sh
+```
+
+This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher. Normal web actions write to the configured managed database; startup applies the schema and pending catalog seeds there. Verification scripts continue to use separate disposable PostgreSQL databases. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
+
+Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The schema is initialized before the server accepts requests.
+
+To book from the browser, open **Book a room**, enter the start/end times and room requirements, and select **Find available rooms**. Choose **Book** beside an available room, select a registered customer, enter the booking contact's name/email and optional comments, and confirm. You can also start with **Book** beside a room in **Classrooms** to check that room's availability. Register a customer in **Customers** first if the customer list is empty.
+
+Changing search inputs clears the room selection so availability must be checked again. A successful booking leaves the classroom name/number, customer details, Stockholm times, and comments visible; internal UUIDs are hidden. The confirmation shows **Classroom nr** and **Customer nr**, matching the full UI directories rather than filtered search positions. These are display list numbers and can change when directory entries are added, removed, or renamed; they are not permanent database IDs. Conflicts preserve the entered contact details so you can change the dates or room and retry. Use **Register a new customer** in the booking form to register and return to the selected room without restarting the flow.
+
+The Spring Boot plugin attaches an executable web JAR with the `web` classifier. Run the console through its Maven entry point and the packaged web app as follows:
 
 ```bash
 mvn package
-java -jar target/classroom-booking-system-1.0.0-SNAPSHOT.jar        # console (Main)
+mvn exec:java                                                   # console (Main)
 java -jar target/classroom-booking-system-1.0.0-SNAPSHOT-web.jar    # web (Spring Boot)
 ```
+
+The classroom and booking forms list equipment from `/api/equipment`, including **BLACKBOARD**, **PROJECTOR**, and **WHITEBOARD**. Enter multiple names separated by commas. The blackboard catalog addition applies once on startup, including on an already-initialized database. Assign it to a classroom through **Edit** before searching for rooms that require a blackboard; existing room equipment is preserved.
+
+Classroom rows offer **Edit**, **Book**, and **Delete** actions. Edit pre-fills the classroom form and retains entered values if saving fails. Schedules use numbered customer/classroom dropdowns instead of UUID inputs and display the same numbers with their names in the results. All web booking input and schedule times use `Europe/Stockholm`, even when the browser is in another timezone. Skipped and repeated daylight-saving times are rejected with an explanation.
 
 ### REST API
 
@@ -178,6 +195,8 @@ Errors return JSON: `{"error": "..."}`. Timestamps are ISO-8601 `OffsetDateTime`
 The web API validates required names, customer types, email formats, booking IDs/timestamps, positive classroom capacity, and nonblank equipment entries. Invalid request bodies and query/path parameters return JSON `400` responses; multiple payload validation messages are deduplicated and sorted. Booking time ordering, room requirements, and availability remain checked by the shared domain/services. Persistence failures return a generic `500` message while diagnostic details are logged on the server.
 
 For booking creation, omitted or zero `minCapacity` defaults to 1; negative values are rejected. Equipment and comments may be omitted, and accessibility defaults to false. Web test customer fixtures use Alice (`alice@example.test`).
+
+Missing classroom updates/deletions return JSON `404`; deleting a classroom with bookings returns JSON `409`. Successful update/delete status codes remain `200` and `204`. API response records preserve the existing field names, timestamp strings, and empty-string representation of omitted comments.
 
 The web layer reuses the existing services and JDBC repositories; `WebBeans` wires them as Spring beans, and `ApiExceptionAdvice` maps `IllegalArgumentException`/`EquipmentNotRegisteredException` to `400` and `BookingDuplicateException` to `409`. Authentication is not part of this layer yet.
 
@@ -215,7 +234,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-07, after phase 2 API validation): **166 tests passed, 1 connection smoke test skipped, 91.59% line coverage** using `bash scripts/verify-db.sh` with isolated PostgreSQL and `-Ddb.integration=true`. The 90% threshold is unchanged. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) covering every REST endpoint, success and error paths, plus the existing console, domain, service, and PostgreSQL integration tests.
+Latest full verification (2026-12-07, after phase 3 workflows, equipment catalog, and review fixes): **179 tests passed, 1 connection smoke test skipped, 91.88% line coverage** using `bash scripts/verify-db.sh` with isolated PostgreSQL and `-Ddb.integration=true`. The 90% threshold is unchanged. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) covering every REST endpoint, success and error paths, plus the existing console, domain, service, and PostgreSQL integration tests.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 
@@ -224,6 +243,23 @@ bash scripts/verify-db.sh
 ```
 
 This starts an isolated PostgreSQL 17 database on an available localhost port, waits for readiness, and runs `mvn -Ddb.integration=true clean verify`. It generates a temporary password and removes the test container and data afterward, including when verification fails. It does not need `.env` or use the development database. The clean build ensures coverage is measured from this run only.
+
+Run the browser booking script checks with Node.js (no database required):
+
+```bash
+node scripts/test-web-booking.cjs
+```
+
+For real Chromium checks against a disposable PostgreSQL database:
+
+```bash
+# Set WEB_BROWSER_BIN if Chromium is not on PATH or in the Playwright browser cache.
+bash scripts/verify-web-ui.sh
+```
+
+This builds and starts a separate web app on a random localhost port and cleans up its app process and test database afterward. It requires Java 25, Maven, Docker Compose, Node.js 22+, and Chromium with its Linux runtime libraries. It uses Alice/Alex fixtures and leaves the development database untouched. Optional `WEB_SMOKE_SCREENSHOT` saves a mobile schedule screenshot. The headless browser runs with the browser timezone set to Los Angeles to check that displayed booking times still use Stockholm.
+
+The JavaScript checks execute the shipped code with DOM/fetch adapters and Alice customer fixtures. The 21 checks cover numbered room/customer selection, request payloads, duplicate-submission prevention, stale searches, empty customer lists, registration during booking, equipment catalog/retry, conflicts, and persistent confirmation. They do not replace a real-browser visual or accessibility check.
 
 Run the console customer-booking flow tests without starting PostgreSQL:
 

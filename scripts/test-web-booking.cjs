@@ -1,0 +1,310 @@
+// Run with: node scripts/test-web-booking.cjs
+// Executes the shipped page script with a small DOM/fetch adapter; no database needed.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const script = readFileSync(path.join(__dirname, '../src/main/resources/static/app.js'), 'utf8');
+const room = {id: 'room-1', name: 'Room A', seatingCapacity: 20, accessible: true, equipment: []};
+const alice = {id: 'alice-1', name: 'Alice', email: 'alice@example.test'};
+
+function setup({customers = [alice], booking, search, onRequest} = {}) {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', style: {}, disabled: false, hidden: false, textContent: '', className: '',
+      classList: {add() {}, remove() {}}, listeners: {},
+      addEventListener(event, callback) { this.listeners[event] = callback; },
+      reportValidity() { return true; }, focus() {}, scrollIntoView() {}, setAttribute() {},
+      set innerHTML(value) {
+        this.markup = value;
+        if (id === 'b-customer' || id === 'sc-id') this.value = value.match(/value="([^"]*)"/)?.[1] || '';
+      },
+      get innerHTML() { return this.markup || ''; }
+    });
+    return elements.get(id);
+  }
+  const calls = [];
+  const context = vm.createContext({URLSearchParams, console,
+    document: {
+      getElementById: element,
+      querySelectorAll: () => [],
+      querySelector: element
+    },
+    fetch: async (url, options) => {
+      calls.push({url, options});
+      if (onRequest) {
+        const response = await onRequest(url, options);
+        if (response) return response;
+      }
+      let body;
+      if (url === '/api/customers') body = customers;
+      else if (url === '/api/classrooms') body = [room];
+      else if (url === '/api/equipment') body = [];
+      else if (url.startsWith('/api/bookings/upcoming')) body = [{classroomId: room.id, customerId: alice.id, startsAt:'2027-03-10T09:00:00Z', endsAt:'2027-03-10T10:00:00Z', comments:''}];
+      else if (url.startsWith('/api/rooms/search?')) body = search ? await search() : [room];
+      else if (url === '/api/bookings') {
+        if (booking) return booking(url, options);
+        body = {id: 'booking-123', startsAt: '2027-03-10T09:00:00Z', endsAt: '2027-03-10T10:00:00Z'};
+      } else throw new Error('Unexpected request: ' + url);
+      return {ok: true, status: 200, json: async () => body};
+    }
+  });
+  vm.runInContext(script, context);
+  element('sc-scope').value = 'all';
+  element('c-type').value = 'INDIVIDUAL';
+  element('s-cap').value = '10';
+  element('s-acc').value = 'false';
+  element('s-start').value = '2027-03-10T09:00';
+  element('s-end').value = '2027-03-10T10:00';
+  element('b-name').value = 'Alice';
+  element('b-email').value = alice.email;
+  return {context, element, calls};
+}
+const tick = () => new Promise(resolve => setImmediate(resolve));
+async function selectRoom(app) {
+  await app.context.searchRooms();
+  app.context.pickRoom(0);
+  await tick();
+}
+
+test('classroom inventory offers Book and opens availability for that room', async () => {
+  const app = setup();
+  await app.context.loadClassrooms();
+  assert.match(app.element('r-list').innerHTML, /bookClassroom\(0\).*Book/);
+  app.context.bookClassroom(0);
+  assert.match(app.element('s-target').textContent, /Room A/);
+  await selectRoom(app);
+  assert.equal(app.element('b-room').textContent, '1 — Room A');
+  assert.equal(app.element('b-customer').value, alice.id);
+  assert.equal(app.element('b-submit').disabled, false);
+});
+
+test('booking posts Alice and searched criteria once, then keeps confirmation visible with room name instead of UUID', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const app = setup({booking: () => pending});
+  await selectRoom(app);
+  const first = app.context.createBooking();
+  await app.context.createBooking();
+  const posts = app.calls.filter(c => c.url === '/api/bookings');
+  assert.equal(posts.length, 1);
+  const payload = JSON.parse(posts[0].options.body);
+  assert.equal(payload.customerId, alice.id);
+  assert.equal(payload.classroomId, room.id);
+  assert.equal(payload.bookingUserEmail, alice.email);
+  assert.equal(payload.minCapacity, 10);
+  assert.equal(payload.startsAt, '2027-03-10T08:00:00.000Z');
+  finish({ok: true, status: 201, json: async () => ({id: 'booking-123', startsAt: payload.startsAt, endsAt: payload.endsAt})});
+  await first;
+  assert.match(app.element('booking-confirmation').textContent, /Classroom nr: 1 — Room A/);
+  assert.match(app.element('booking-confirmation').textContent, /Customer nr: 1 — Alice/);
+  assert.doesNotMatch(app.element('booking-confirmation').textContent, /booking-123|room-1|alice-1/);
+  assert.equal(app.element('booking-confirmation').className, 'msg ok');
+  assert.equal(app.element('book-card').style.display, 'none');
+  assert.equal(app.element('b-submit').disabled, true);
+});
+
+test('changing search dates invalidates room selection before booking', async () => {
+  const app = setup();
+  await selectRoom(app);
+  app.element('s-start').value = '2027-03-11T09:00';
+  app.element('search-form').listeners.input();
+  await app.context.createBooking();
+  assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 0);
+  assert.equal(app.element('b-room-id').value, '');
+});
+
+test('booking conflict preserves contact values and displays server error', async () => {
+  const app = setup({booking: async () => ({ok: false, status: 409,
+    json: async () => ({error: 'The selected classroom is already booked for that time.'})})});
+  await selectRoom(app);
+  await app.context.createBooking();
+  assert.match(app.element('b-msg').textContent, /already booked/);
+  assert.equal(app.element('b-name').value, 'Alice');
+  assert.equal(app.element('b-email').value, alice.email);
+  assert.equal(app.element('b-submit').disabled, false);
+});
+
+test('no registered customers prevents confirmation and explains registration', async () => {
+  const app = setup({customers: []});
+  await selectRoom(app);
+  assert.equal(app.element('b-submit').disabled, true);
+  assert.match(app.element('b-msg').textContent, /Register a customer/);
+});
+
+test('end before start prevents availability request', async () => {
+  const app = setup();
+  app.element('s-end').value = '2027-03-10T08:00';
+  await app.context.searchRooms();
+  assert.equal(app.calls.filter(c => c.url.startsWith('/api/rooms/search?')).length, 0);
+  assert.match(app.element('s-msg').textContent, /end time after/);
+});
+
+test('outdated search response cannot restore invalidated room choices', async () => {
+  let finish;
+  const app = setup({search: () => new Promise(resolve => { finish = resolve; })});
+  const pending = app.context.searchRooms();
+  app.element('search-form').listeners.input();
+  finish([room]);
+  await pending;
+  assert.doesNotMatch(app.element('s-list').innerHTML, /pickRoom/);
+});
+
+
+test('Stockholm conversion handles winter/summer and rejects skipped/repeated times', () => {
+  const {context} = setup();
+  assert.equal(context.iso('2027-01-10T09:00'), '2027-01-10T08:00:00.000Z');
+  assert.equal(context.iso('2027-07-10T09:00'), '2027-07-10T07:00:00.000Z');
+  assert.throws(() => context.iso('2027-03-28T02:30'), /does not exist/);
+  assert.throws(() => context.iso('2027-10-31T02:30'), /occurs twice/);
+  assert.throws(() => context.iso('2027-02-30T09:00'), /valid calendar/);
+  assert.throws(() => context.iso('bad'), /valid date/);
+  assert.match(context.fmt('2027-07-10T07:00:00Z'), /09:00/);
+});
+
+test('failed customer registration preserves values and allows retry', async () => {
+  const app = setup({onRequest: async (url, options) => {
+    if (url === '/api/customers' && options.method === 'POST') return {ok:false, json:async () => ({error:'Email already exists.'})};
+  }});
+  app.element('c-name').value = 'Alice';
+  app.element('c-email').value = alice.email;
+  await app.context.registerCustomer();
+  assert.equal(app.element('c-name').value, 'Alice');
+  assert.equal(app.element('c-email').value, alice.email);
+  assert.equal(app.element('c-submit').disabled, false);
+  assert.match(app.element('c-msg').textContent, /Email already exists/);
+});
+
+test('repeated registration clicks post only once while pending', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const app = setup({onRequest: (url, options) => {
+    if (url === '/api/customers' && options.method === 'POST') return pending;
+  }});
+  const first = app.context.registerCustomer();
+  await app.context.registerCustomer();
+  assert.equal(app.calls.filter(c => c.options.method === 'POST').length, 1);
+  finish({ok:true,status:201,json:async () => alice});
+  await first;
+});
+
+test('classroom editing sends PUT and keeps edited values after a failure', async () => {
+  const app = setup({onRequest: async (url, options) => {
+    if (options.method === 'PUT') return {ok:false,json:async () => ({error:'Classroom not found.'})};
+  }});
+  await app.context.loadClassrooms();
+  app.context.editClassroom(0);
+  app.element('r-name').value = 'Room A revised';
+  await app.context.createClassroom();
+  const update = app.calls.find(c => c.options.method === 'PUT');
+  assert.equal(update.url, '/api/classrooms/' + room.id);
+  assert.equal(JSON.parse(update.options.body).name, 'Room A revised');
+  assert.equal(app.element('r-name').value, 'Room A revised');
+  assert.equal(app.element('r-id').value, room.id);
+  assert.match(app.element('r-msg').textContent, /not found/);
+});
+
+for (const scope of ['all', 'classroom', 'customer']) {
+  test('schedule scope ' + scope + ' uses names and selects IDs internally', async () => {
+    const app = setup();
+    app.element('sc-scope').value = scope;
+    await app.context.scopeChanged();
+    const query = app.calls.find(c => c.url.startsWith('/api/bookings/upcoming')).url;
+    assert.match(query, new RegExp('scope=' + scope));
+    if (scope !== 'all') assert.match(query, new RegExp('id=' + (scope === 'classroom' ? room.id : alice.id)));
+    assert.match(app.element('sc-list').innerHTML, /Room A/);
+    assert.match(app.element('sc-list').innerHTML, /Alice/);
+    assert.doesNotMatch(app.element('sc-list').innerHTML, /room-1|alice-1/);
+  });
+}
+
+
+test('registering during booking returns to the selected room with new customer selected', async () => {
+  const customers = [];
+  const app = setup({customers, onRequest: async (url, options) => {
+    if (url === '/api/customers' && options.method === 'POST') {
+      customers.push(alice);
+      return {ok:true,status:201,json:async () => alice};
+    }
+  }});
+  await selectRoom(app);
+  app.context.registerForBooking();
+  app.element('c-name').value = 'Alice';
+  app.element('c-email').value = alice.email;
+  await app.context.registerCustomer();
+  assert.equal(app.element('b-room-id').value, room.id);
+  assert.equal(app.element('b-customer').value, alice.id);
+  assert.equal(app.element('b-submit').disabled, false);
+});
+
+test('schedule directory failure enables Load for recovery', async () => {
+  const app = setup({onRequest: async url => {
+    if (url === '/api/classrooms') return {ok:false,json:async () => ({error:'Temporarily unavailable.'})};
+  }});
+  await app.context.scopeChanged();
+  assert.equal(app.element('sc-load').disabled, false);
+  assert.match(app.element('sc-msg').textContent, /Temporarily unavailable/);
+});
+
+
+test('filtered availability keeps full-directory classroom number in confirmation', async () => {
+  const firstRoom = {...room, id:'room-other', name:'Room 01'};
+  const app = setup({onRequest: async url => {
+    if (url === '/api/classrooms') return {ok:true,status:200,json:async () => [firstRoom, room]};
+  }});
+  await selectRoom(app);
+  assert.equal(app.element('b-room').textContent, '2 — Room A');
+  await app.context.createBooking();
+  assert.match(app.element('booking-confirmation').textContent, /Classroom nr: 2 — Room A/);
+  assert.match(app.element('booking-confirmation').textContent, /Customer nr: 1 — Alice/);
+});
+
+test('equipment suggestions expose blackboard and match both form hints', async () => {
+  const app = setup({onRequest: async url => {
+    if (url === '/api/equipment') return {ok:true,status:200,json:async () => [
+      {id:'blackboard',name:'BLACKBOARD'}, {id:'projector',name:'PROJECTOR'}]};
+  }});
+  await tick();
+  assert.match(app.element('equipment-options').innerHTML, /value="BLACKBOARD"/);
+  assert.match(app.element('r-equipment-hint').textContent, /BLACKBOARD, PROJECTOR/);
+  assert.equal(app.element('r-equipment-hint').textContent, app.element('s-equipment-hint').textContent);
+});
+
+test('equipment catalog failure offers a working retry', async () => {
+  let requests = 0;
+  const app = setup({onRequest: async url => {
+    if (url === '/api/equipment') {
+      if (++requests === 1) return {ok:false,json:async () => ({error:'Unavailable'})};
+      return {ok:true,status:200,json:async () => [{id:'blackboard',name:'BLACKBOARD'}]};
+    }
+  }});
+  await tick();
+  assert.equal(app.element('equipment-retry').hidden, false);
+  await app.context.loadEquipmentCatalog();
+  assert.equal(app.element('equipment-retry').hidden, true);
+  assert.match(app.element('s-equipment-hint').textContent, /BLACKBOARD/);
+});
+
+test('empty availability leaves no room selected for booking', async () => {
+  const app = setup({search: async () => []});
+  await app.context.searchRooms();
+  assert.match(app.element('s-list').innerHTML, /No available rooms/);
+  assert.equal(app.element('b-room-id').value, '');
+  assert.equal(app.element('b-submit').disabled, true);
+});
+
+test('repeated classroom save clicks post only once while pending', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const app = setup({onRequest: (url, options) => {
+    if (url === '/api/classrooms' && options.method === 'POST') return pending;
+  }});
+  const first = app.context.createClassroom();
+  await app.context.createClassroom();
+  assert.equal(app.calls.filter(c => c.options.method === 'POST').length, 1);
+  finish({ok:true,status:201,json:async () => room});
+  await first;
+  assert.equal(app.element('r-submit').disabled, false);
+});
