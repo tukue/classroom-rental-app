@@ -1,8 +1,13 @@
 # Classroom Rental App
 
-A Java 25 console application for managing classroom availability and bookings for a facility with 20 training rooms. Customers may be companies or individuals. The system is designed to validate classroom capacity, equipment, accessibility, and booking conflicts, and persist data in PostgreSQL through JDBC.
+A Java 25 application for managing classroom availability and bookings for a facility with 20 training rooms, offered both as a console program and as a Spring Boot web app with a REST API and a single-page frontend. Customers may be companies or individuals. The system is designed to validate classroom capacity, equipment, accessibility, and booking conflicts, and persist data in PostgreSQL through JDBC.
 
-The console application currently supports customer registration and listing, classroom management, availability search, booking creation, and views of upcoming bookings by classroom, customer, or across the system. Booking creation validates the selected customer and room, checks room requirements and availability, and persists the booking together with its booking user. PostgreSQL constraints provide a final safeguard against overlapping bookings.
+Both front ends share the same application services, domain model, and JDBC repositories:
+
+- **Console** (`Main`): the original menu-driven workflow with customer registration and listing, classroom management, availability search, booking creation, and views of upcoming bookings by classroom, customer, or across the system.
+- **Web** (`ClassroomBookingWebApplication`): Spring Boot serves a static single-page UI at `/` and JSON REST endpoints under `/api` for customers, classrooms, equipment, room search, booking creation, and upcoming schedules. Validation failures return `400`, double-bookings return `409`.
+
+Booking creation validates the selected customer and room, checks room requirements and availability, and persists the booking together with its booking user. PostgreSQL constraints provide a final safeguard against overlapping bookings.
 
 ## Requirements and design
 
@@ -48,10 +53,11 @@ Booking cancellation, rescheduling, recurrence, authentication, customer editing
 ## Technology
 
 - Java 25 and Maven
+- Spring Boot 3.5 (web layer: REST controllers, static frontend, bean wiring)
 - PostgreSQL 17
 - JDBC PostgreSQL driver
 - Docker Compose for the local database
-- JUnit 5 and JaCoCo for testing and line-coverage enforcement
+- JUnit 5, Spring MockMvc, and JaCoCo for testing and line-coverage enforcement
 
 ## Shared Neon training database
 
@@ -135,6 +141,41 @@ Provider references: [Neon connections](https://neon.com/docs/connect/connect-fr
 
 The local PostgreSQL port comes from `POSTGRES_PORT` in `.env`; `.env.example` uses `5433`. Docker Compose maps it to the container's internal port `5432` via `"${POSTGRES_PORT:-5433}:5432"`. To avoid a local port conflict, set another available port (for example, `5435`) in `.env` before starting PostgreSQL, then source `.env` as shown above so Maven uses the same port. No edit to `docker-compose.yml` is needed. On startup, the application initializes the schema and applies idempotent seed data. The 20 seeded classrooms and their attributes are demonstration inventory; replace them with the facility's verified inventory when available. The application supports classroom creation and deletion, so 20 is not enforced as a fixed maximum.
 
+## Run the web app
+
+With PostgreSQL running and the same environment as the console (see **Run locally**), start Spring Boot:
+
+```bash
+set -a && source .env && set +a
+mvn spring-boot:run
+```
+
+Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Search & Book**, and **Schedule**. The schema is initialized before the server accepts requests.
+
+The packaged console jar is unchanged; `spring-boot-maven-plugin` uses `<classifier>web</classifier>` so both artifacts coexist:
+
+```bash
+mvn package
+java -jar target/classroom-booking-system-1.0.0-SNAPSHOT.jar        # console (Main)
+java -jar target/classroom-booking-system-1.0.0-SNAPSHOT-web.jar    # web (Spring Boot)
+```
+
+### REST API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET`/`POST` | `/api/customers` | List / register customers (`type` is `COMPANY` or `INDIVIDUAL`) |
+| `GET`/`POST` | `/api/classrooms` | List / create classrooms |
+| `PUT`/`DELETE` | `/api/classrooms/{id}` | Update / delete a classroom |
+| `GET` | `/api/equipment` | Equipment catalog |
+| `GET` | `/api/rooms/search` | Available rooms (`minCapacity`, `accessible`, `equipment`, `startsAt`, `endsAt`) |
+| `POST` | `/api/bookings` | Create a booking (`409` on conflict, `400` on validation errors) |
+| `GET` | `/api/bookings/upcoming` | Upcoming bookings (`scope=all\|classroom\|customer`, optional `id`) |
+
+Errors return JSON: `{"error": "..."}`. Timestamps are ISO-8601 `OffsetDateTime` values.
+
+The web layer reuses the existing services and JDBC repositories; `WebBeans` wires them as Spring beans, and `ApiExceptionAdvice` maps `IllegalArgumentException`/`EquipmentNotRegisteredException` to `400` and `BookingDuplicateException` to `409`. Authentication is not part of this layer yet.
+
 ## Console features
 
 Use the menu to:
@@ -169,7 +210,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-11-30, after the Europe/Stockholm local-time refactor): **63 tests passed, zero failures/errors/skips, 90.59% overall coverage**. The 90% threshold is unchanged.
+Latest full verification (2026-12-07, after the Spring Boot web layer): **132 tests passed (1 skipped without a database), 92.38% line coverage** with `-Ddb.integration=true`. The 90% threshold is unchanged. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) covering every REST endpoint, success and error paths, plus the existing console, domain, service, and PostgreSQL integration tests.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 
