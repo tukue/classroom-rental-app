@@ -19,7 +19,7 @@ Run the repeatable full verification with Java 25, Maven, Docker, and Docker Com
 bash scripts/verify-db.sh
 ```
 
-The runner creates a temporary PostgreSQL 17 database, generates its password, selects an available localhost port, waits for readiness, and runs `mvn -Ddb.integration=true clean verify`. It removes the test container and its data afterward. It does not require `.env` or use the development database.
+The runner starts a PostgreSQL 17 test container, generates its password, selects an available localhost port, waits for readiness, and runs `mvn -Ddb.integration=true clean verify`. It removes the container and its data afterward. It does not require `.env` or use the development database.
 
 Initial database baseline on 2026-11-30: **54 tests passed, zero failures/errors/skips, 90.17% overall coverage**. The high-priority improvement is complete. The original 13 skipped integration tests all ran successfully; no extra tests or coverage-threshold changes were needed. The three Medium improvements are now implemented: schedule streams, one schedule query path, and current UML/architecture diagrams. See [requirement gaps](REQUIREMENT_GAPS.md) for evidence and the latest verification result.
 

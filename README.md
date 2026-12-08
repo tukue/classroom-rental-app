@@ -165,7 +165,7 @@ bash scripts/run-web-neon.sh
 
 This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher.
 
-Web startup uses the existing JDBC `DatabaseInitializer` to execute the idempotent `db/schema.sql`. Demonstration inventory is not seeded during normal web startup; set `app.database.seed-demo=true` only for a development/test run that needs the sample rooms. The isolated browser verification runner enables this setting for its disposable database. Flyway is not included; versioned schema migration tooling is deferred. This initializer supports the current schema setup, but it does not provide migration history or automatic upgrades for future schema changes. Verification scripts continue to use separate isolated PostgreSQL databases. The browser runner disables the private file import and supplies its isolated JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
+Web startup uses the existing JDBC `DatabaseInitializer` to execute the idempotent `db/schema.sql`. Demonstration inventory is not seeded during normal web startup; set `app.database.seed-demo=true` only for a development/test run that needs the sample rooms. The browser verification script enables this setting for its containerized PostgreSQL test database. Flyway is not included; versioned schema migration tooling is deferred. This initializer supports the current schema setup, but it does not provide migration history or automatic upgrades for future schema changes. Verification scripts use containerized PostgreSQL test databases. The browser runner supplies its test database JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
 
 Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The JDBC initializer prepares the schema before the server accepts requests.
 
@@ -241,7 +241,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-07, after phase 3 review fixes and managed JDBC configuration): **191 tests passed, 1 connection smoke test skipped, 92.03% line coverage** using `bash scripts/verify-db.sh` with isolated PostgreSQL and `-Ddb.integration=true`. The 90% threshold is unchanged. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) covering every REST endpoint, success and error paths, plus the existing console, domain, service, and PostgreSQL integration tests.
+Latest full verification (2026-12-08): **195 tests run, 194 passed, 1 opt-in connection test skipped; coverage check passed** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) and `WebDatabaseIntegrationTest` (real HTTP, Spring services, JDBC repositories, and PostgreSQL) covering registration, search, booking, schedules, uniqueness, classroom constraints, application-context restart persistence, overlapping requests, rollback of the losing booking user's insert, and adjacent bookings.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 
@@ -249,7 +249,7 @@ For a full local verification with Java 25, Maven, Docker, and Docker Compose in
 bash scripts/verify-db.sh
 ```
 
-This starts an isolated PostgreSQL 17 database on an available localhost port, waits for readiness, and runs `mvn -Ddb.integration=true clean verify`. It generates a temporary password and removes the test container and data afterward, including when verification fails. It does not need `.env` or use the development database. The clean build ensures coverage is measured from this run only.
+This starts a PostgreSQL 17 test container on an available localhost port, waits for readiness, and runs `mvn -Ddb.integration=true clean verify`. It generates a temporary password and removes the container and its data afterward, including when verification fails. It sets `JDBC_URL` to the containerized test database for the real web integration tests; it does not need `.env` or use the development/Neon database. The clean build ensures coverage is measured from this run only.
 
 Run the browser booking script checks with Node.js (no database required):
 
@@ -257,7 +257,7 @@ Run the browser booking script checks with Node.js (no database required):
 node scripts/test-web-booking.cjs
 ```
 
-For real Chromium checks against a isolated PostgreSQL database:
+For real Chromium checks against a containerized PostgreSQL test database:
 
 ```bash
 # Set WEB_BROWSER_BIN if Chromium is not on PATH or in the Playwright browser cache.

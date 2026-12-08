@@ -23,6 +23,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.core.env.Environment;
 
 /** Wires the existing console-era services and JDBC repositories as Spring beans. */
@@ -57,31 +58,37 @@ public class WebBeans {
     }
 
     @Bean
+    @DependsOn("databaseInitializer")
     JdbcCustomerRepository customerRepository(ConnectionFactory connectionFactory) {
         return new JdbcCustomerRepository(connectionFactory);
     }
 
     @Bean
+    @DependsOn("databaseInitializer")
     JdbcClassroomRepository classroomRepository(ConnectionFactory connectionFactory) {
         return new JdbcClassroomRepository(connectionFactory);
     }
 
     @Bean
+    @DependsOn("databaseInitializer")
     JdbcEquipmentRepository equipmentRepository(ConnectionFactory connectionFactory) {
         return new JdbcEquipmentRepository(connectionFactory);
     }
 
     @Bean
+    @DependsOn("databaseInitializer")
     JdbcBookingRepository bookingRepository(ConnectionFactory connectionFactory) {
         return new JdbcBookingRepository(connectionFactory);
     }
 
     @Bean
+    @DependsOn("databaseInitializer")
     JdbcBookingUserRepository bookingUserRepository(ConnectionFactory connectionFactory) {
         return new JdbcBookingUserRepository(connectionFactory);
     }
 
     @Bean
+    @DependsOn("databaseInitializer")
     JdbcBookingAvailabilityRepository bookingAvailabilityRepository(ConnectionFactory connectionFactory) {
         return new JdbcBookingAvailabilityRepository(connectionFactory);
     }

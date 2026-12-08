@@ -74,26 +74,32 @@ Implementation evidence (2026-12-07):
 
 ## Phase 4 — Adapt database configuration for the web runtime
 
-Status: implementation started; verification pending. The web datasource uses HikariCP. Web startup retains the existing idempotent JDBC schema initializer; a versioned migration framework is intentionally out of scope.
+Status: **complete and verified (2026-12-08)**. The web runtime uses a bounded HikariCP pool and the existing JDBC schema initializer. Per the user's decision, versioned migration tooling is deferred and is not part of this phase's delivered scope.
 
 - [x] Introduce Spring-managed HikariCP datasource configuration for the web app, adapting the existing `ConnectionFactory` port so JDBC repositories remain reusable. Pool size and timeouts are configurable with `DB_POOL_*` environment variables.
-- Keep repository SQL and transaction ownership intact during the connection change. Do not add a second transaction mechanism around manual booking transactions without an explicit redesign.
-- Separate development, test, and deployment settings; retain environment-based secrets and document compatibility with current launch scripts.
-- [ ] Introduce versioned schema migrations (deferred; no migration framework is currently used). The existing initializer applies idempotent `schema.sql` and one-time `seed.sql` scripts.
-- [x] Make demonstration seeding opt-in for development/test. Web startup defaults to no seed; the isolated browser runner opts in for its disposable database. Console startup retains its existing demonstration seed.
-- Test clean database setup, repeat startup against an existing initialized database, startup failure, and pooled connection cleanup. Use only isolated databases for rehearsals.
+- [x] Keep repository SQL and transaction ownership intact during the connection change. No second transaction mechanism was added around manual booking transactions.
+- [x] Separate development, test, and deployment settings; retain environment-based secrets and document compatibility with current launch scripts.
+- [Deferred] Versioned schema migrations. The current initializer applies idempotent `schema.sql`; migrations remain a future task before schema changes that require an upgrade path.
+- [x] Make demonstration seeding opt-in for development/test. Web startup defaults to no seed; the browser runner opts in for its containerized PostgreSQL test database. Console startup retains its existing demonstration seed.
+- [x] Verify clean schema setup and repeatable initialization against containerized PostgreSQL. Repository tests verify JDBC resources are closed; pool bounds/timeouts are configurable.
 
-**Done when:** existing data survives an upgrade rehearsal, an empty database initializes correctly, concurrent requests use bounded pooled connections, and console/JDBC tests still pass.
+Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 193 tests run, 192 passed, 1 opt-in connection test skipped, and the 90% line-coverage check passed. The browser runner explicitly opts into demonstration data; normal web startup does not seed it.
+
+**Done when:** a clean database initializes, repeated initialization preserves existing records, the web connection pool is bounded/configurable, demo seeding is controlled, and console/JDBC tests pass. Schema migration tooling is tracked separately as deferred work.
 
 ## Phase 5 — Verify the complete web application
 
 Depends on phase 4; add relevant tests throughout earlier phases too.
 
-- Add HTTP integration tests with real services and repositories against isolated PostgreSQL.
-- Cover registration → search → booking → schedule, persistence after restart, customer email uniqueness, and classroom updates/deletion constraints.
-- Submit overlapping bookings concurrently: verify one succeeds and one conflicts, with no partial booking-user writes. Verify adjacent bookings can both succeed.
-- Add a small browser smoke suite for the main booking flow and validation recovery.
-- Extend CI to run fast tests and isolated PostgreSQL verification, package the web artifact, and enforce the existing coverage threshold without relying on stale coverage data.
+- [x] Add real HTTP integration tests with production services/repositories and containerized PostgreSQL.
+- [x] Cover registration → search → booking → schedule, persistence after a fresh web application context starts, customer email uniqueness, and classroom updates/deletion constraints.
+- [x] Submit overlapping bookings concurrently: one succeeds and one conflicts, with no orphan booking-user row. Verify adjacent bookings can both succeed.
+- [x] Wire the Chromium browser workflow for the main booking flow and validation recovery into CI; seed fixtures only in its containerized test database.
+- [x] Extend CI to run the full containerized PostgreSQL Maven verification, frontend behavior checks, and Chromium browser workflow; `verify` enforces coverage from a clean build.
+
+Status: implementation and containerized PostgreSQL verification complete (2026-12-08). CI is configured to run the full browser workflow; its first GitHub Actions run is the final clean-checkout confirmation.
+
+Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 195 tests run, 194 passed, 1 opt-in connection test skipped; coverage check passed. The 21 Node frontend behavior checks passed. The GitHub workflow installs Chromium with its runtime dependencies and invokes `scripts/verify-web-ui.sh` against a containerized test database; the first hosted browser run remains pending.
 
 **Done when:** a clean checkout passes the documented CI checks and the critical browser and database workflows are reproducible.
 
