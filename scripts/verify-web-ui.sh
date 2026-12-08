@@ -38,7 +38,7 @@ export POSTGRES_PORT="${address##*:}"
 # Explicit URL overrides the private managed URL imported by normal Spring Boot startup.
 export JDBC_URL="jdbc:postgresql://127.0.0.1:${POSTGRES_PORT}/${POSTGRES_DB}"
 mvn --batch-mode --no-transfer-progress -DskipTests package > "$run_dir/build.log" 2>&1 || { tail -50 "$run_dir/build.log"; exit 1; }
-java -jar target/classroom-booking-system-1.0.0-SNAPSHOT-web.jar --server.port=0 --server.address=127.0.0.1 --spring.config.import= > "$run_dir/app.log" 2>&1 &
+java -jar target/classroom-booking-system-1.0.0-SNAPSHOT-web.jar --server.port=0 --server.address=127.0.0.1 --spring.config.import= --app.database.seed-demo=true > "$run_dir/app.log" 2>&1 &
 app_pid=$!
 for ((attempt=0; attempt<120; attempt++)); do
     if rg -q 'Tomcat started on port [0-9]+' "$run_dir/app.log"; then break; fi

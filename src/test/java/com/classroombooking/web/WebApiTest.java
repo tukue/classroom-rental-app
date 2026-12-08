@@ -9,6 +9,7 @@ import com.classroombooking.domain.model.CompanyCustomer;
 import com.classroombooking.domain.model.Equipment;
 import com.classroombooking.domain.model.IndividualCustomer;
 import com.classroombooking.infrastructure.database.ConnectionFactory;
+import com.classroombooking.infrastructure.database.DatabaseInitializer;
 import com.classroombooking.infrastructure.persistence.JdbcBookingAvailabilityRepository;
 import com.classroombooking.infrastructure.persistence.JdbcBookingRepository;
 import com.classroombooking.infrastructure.persistence.JdbcBookingUserRepository;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.classroombooking.application.persistence.PersistenceException;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -49,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Web-layer tests with mocked JDBC repositories; no database required. */
-@SpringBootTest(properties = "spring.flyway.enabled=false")
+@SpringBootTest
 @AutoConfigureMockMvc
 class WebApiTest {
 
@@ -65,6 +67,12 @@ class WebApiTest {
 
     @MockitoBean
     private ConnectionFactory connectionFactory;
+
+    @MockitoBean
+    private DataSource dataSource;
+
+    @MockitoBean
+    private DatabaseInitializer databaseInitializer;
 
     @MockitoBean
     private JdbcCustomerRepository customerRepository;

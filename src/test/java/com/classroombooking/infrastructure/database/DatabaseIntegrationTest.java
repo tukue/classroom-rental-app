@@ -261,6 +261,7 @@ class DatabaseIntegrationTest {
 
             repository.deleteById(individual.id());
             assertTrue(repository.findById(individual.id()).isEmpty());
+            individual = null;
         } finally {
             if (individual != null) {
                 repository.deleteById(individual.id());

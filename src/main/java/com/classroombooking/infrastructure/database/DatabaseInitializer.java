@@ -21,18 +21,25 @@ public final class DatabaseInitializer {
 
     /** Applies schema and seed scripts as one transaction. */
     public void initialize() throws SQLException, IOException {
+        initialize(true);
+    }
+
+    /** Applies the schema and optionally installs the one-time demonstration inventory. */
+    public void initialize(boolean includeDemonstrationSeed) throws SQLException, IOException {
         try (Connection connection = connectionFactory.openConnection()) {
             connection.setAutoCommit(false);
             try {
                 executeScript(connection, "/db/schema.sql");
-                try (Statement statement = connection.createStatement()) {
-                    // The marker and seed commit together, including on concurrent startup.
-                    int inserted = statement.executeUpdate("""
-                            INSERT INTO applied_database_seeds (name) VALUES ('demonstration-inventory')
-                            ON CONFLICT DO NOTHING
-                            """);
-                    if (inserted == 1) {
-                        executeScript(connection, "/db/seed.sql");
+                if (includeDemonstrationSeed) {
+                    try (Statement statement = connection.createStatement()) {
+                        // The marker and seed commit together, including on concurrent startup.
+                        int inserted = statement.executeUpdate("""
+                                INSERT INTO applied_database_seeds (name) VALUES ('demonstration-inventory')
+                                ON CONFLICT DO NOTHING
+                                """);
+                        if (inserted == 1) {
+                            executeScript(connection, "/db/seed.sql");
+                        }
                     }
                 }
                 connection.commit();
