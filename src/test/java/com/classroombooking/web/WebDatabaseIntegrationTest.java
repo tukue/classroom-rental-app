@@ -83,13 +83,13 @@ class WebDatabaseIntegrationTest {
         String roomId = room.get("id").toString();
 
         ResponseEntity<List<Map<String, Object>>> search = http.exchange(
-                url("/api/rooms/search?minCapacity=1&startsAt=2027-05-01T10:00:00Z&endsAt=2027-05-01T11:00:00Z"),
+                url("/api/rooms/search?minCapacity=1&startsAt=2026-12-15T10:00:00Z&endsAt=2026-12-15T11:00:00Z"),
                 HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);
         assertEquals(200, search.getStatusCode().value());
         assertTrue(search.getBody().stream().anyMatch(found -> roomId.equals(found.get("id").toString())));
 
         Map<String, Object> booking = booking(customerId, roomId,
-                "2027-05-01T10:00:00Z", "2027-05-01T11:00:00Z", "contact-" + suffix + "@example.test");
+                "2026-12-15T10:00:00Z", "2026-12-15T11:00:00Z", "contact-" + suffix + "@example.test");
         ResponseEntity<Map<String, Object>> created = postMap("/api/bookings", booking);
         assertEquals(201, created.getStatusCode().value());
 
@@ -150,9 +150,9 @@ class WebDatabaseIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<ResponseEntity<Map<String, Object>>> first = executor.submit(() -> concurrentPost(ready, start,
-                    booking(customerId, roomId, "2027-06-01T09:00:00Z", "2027-06-01T10:00:00Z", firstEmail)));
+                    booking(customerId, roomId, "2026-12-20T09:00:00Z", "2026-12-20T10:00:00Z", firstEmail)));
             Future<ResponseEntity<Map<String, Object>>> second = executor.submit(() -> concurrentPost(ready, start,
-                    booking(customerId, roomId, "2027-06-01T09:00:00Z", "2027-06-01T10:00:00Z", secondEmail)));
+                    booking(customerId, roomId, "2026-12-20T09:00:00Z", "2026-12-20T10:00:00Z", secondEmail)));
             assertTrue(ready.await(5, TimeUnit.SECONDS), "both HTTP requests should reach the start barrier");
             start.countDown();
             List<Integer> statuses = List.of(first.get(15, TimeUnit.SECONDS).getStatusCode().value(),
@@ -160,19 +160,19 @@ class WebDatabaseIntegrationTest {
             assertEquals(List.of(201, 409), statuses);
         }
 
-        assertEquals(1, countBookings(roomId, "2027-06-01T09:00:00Z", "2027-06-01T10:00:00Z"));
+        assertEquals(1, countBookings(roomId, "2026-12-20T09:00:00Z", "2026-12-20T10:00:00Z"));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM booking_users WHERE email IN (?, ?)",
                 Integer.class, firstEmail, secondEmail));
 
         ResponseEntity<Map<String, Object>> adjacentFirst = postMap("/api/bookings",
-                booking(customerId, roomId, "2027-06-01T10:00:00Z", "2027-06-01T11:00:00Z",
+                booking(customerId, roomId, "2026-12-20T10:00:00Z", "2026-12-20T11:00:00Z",
                         "adjacent-first-" + suffix + "@example.test"));
         ResponseEntity<Map<String, Object>> adjacentSecond = postMap("/api/bookings",
-                booking(customerId, roomId, "2027-06-01T11:00:00Z", "2027-06-01T12:00:00Z",
+                booking(customerId, roomId, "2026-12-20T11:00:00Z", "2026-12-20T12:00:00Z",
                         "adjacent-second-" + suffix + "@example.test"));
         assertEquals(201, adjacentFirst.getStatusCode().value());
         assertEquals(201, adjacentSecond.getStatusCode().value());
-        assertEquals(3, countBookings(roomId, "2027-06-01T09:00:00Z", "2027-06-01T12:00:00Z"));
+        assertEquals(3, countBookings(roomId, "2026-12-20T09:00:00Z", "2026-12-20T12:00:00Z"));
     }
 
     private ResponseEntity<Map<String, Object>> concurrentPost(CountDownLatch ready, CountDownLatch start,
