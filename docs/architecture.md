@@ -229,4 +229,4 @@ The full integration suite uses `-Ddb.integration=true`, initializes schema and 
 bash scripts/verify-db.sh
 ```
 
-That runner overrides inherited database settings, unsets `JDBC_URL`, and starts a temporary PostgreSQL database. The browser runner disables the private `.env` import and supplies its isolated test JDBC URL explicitly. CI also retains its isolated PostgreSQL setup. Supabase remains an alternative managed PostgreSQL provider discussed in the [web enhancement approach](../FURTHER_ENHANCEMENTS.md).
+That runner overrides inherited database settings, clears `JDBC_URL`, and starts a PostgreSQL test container. The browser runner disables the private `.env` import and supplies the container's JDBC URL explicitly. CI also uses containerized PostgreSQL for integration tests. Supabase remains an alternative managed PostgreSQL provider discussed in the [web enhancement approach](../FURTHER_ENHANCEMENTS.md).

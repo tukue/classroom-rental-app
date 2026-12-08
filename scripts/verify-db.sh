@@ -24,6 +24,8 @@ trap cleanup EXIT
 "${compose[@]}" up -d --wait --wait-timeout 60 database
 address=$("${compose[@]}" port database 5432)
 export POSTGRES_PORT="${address##*:}"
+# Web integration tests require an explicit URL; this is the containerized test database.
+export JDBC_URL="jdbc:postgresql://127.0.0.1:${POSTGRES_PORT}/${POSTGRES_DB}"
 
 # A clean build prevents stale execution data from inflating coverage.
 mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify

@@ -1,0 +1,190 @@
+package com.classroombooking.web;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Real HTTP-to-JDBC integration tests; run only against an isolated PostgreSQL database. */
+@EnabledIfSystemProperty(named = "db.integration", matches = "true")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "app.database.seed-demo=false")
+class WebDatabaseIntegrationTest {
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP =
+            new ParameterizedTypeReference<>() { };
+    private static final ParameterizedTypeReference<List<Map<String, Object>>> LIST_OF_MAPS =
+            new ParameterizedTypeReference<>() { };
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private TestRestTemplate http;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void registrationSearchBookingScheduleAndRestartUseRealPostgres() {
+        String suffix = UUID.randomUUID().toString();
+        String email = "learner-" + suffix + "@example.test";
+        Map<String, Object> customer = createCustomer(email);
+        Map<String, Object> room = createClassroom("Tutoring room " + suffix, 2);
+        String customerId = customer.get("id").toString();
+        String roomId = room.get("id").toString();
+
+        ResponseEntity<List<Map<String, Object>>> search = http.exchange(
+                url("/api/rooms/search?minCapacity=1&startsAt=2032-05-01T10:00:00Z&endsAt=2032-05-01T11:00:00Z"),
+                HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);
+        assertEquals(200, search.getStatusCode().value());
+        assertTrue(search.getBody().stream().anyMatch(found -> roomId.equals(found.get("id").toString())));
+
+        Map<String, Object> booking = booking(customerId, roomId,
+                "2032-05-01T10:00:00Z", "2032-05-01T11:00:00Z", "contact-" + suffix + "@example.test");
+        ResponseEntity<Map<String, Object>> created = postMap("/api/bookings", booking);
+        assertEquals(201, created.getStatusCode().value());
+
+        ResponseEntity<List<Map<String, Object>>> schedule = http.exchange(
+                url("/api/bookings/upcoming?scope=classroom&id=" + roomId),
+                HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);
+        assertEquals(1, schedule.getBody().size());
+        assertEquals(roomId, schedule.getBody().getFirst().get("classroomId").toString());
+
+        ResponseEntity<Map<String, Object>> duplicateCustomer = postMap("/api/customers",
+                Map.of("type", "INDIVIDUAL", "name", "Duplicate Learner", "email", email));
+        assertEquals(400, duplicateCustomer.getStatusCode().value());
+
+        Map<String, Object> updatedRoom = Map.of("name", room.get("name"), "seatingCapacity", 3,
+                "equipment", List.of(), "accessible", true);
+        ResponseEntity<Map<String, Object>> updated = http.exchange(url("/api/classrooms/" + roomId),
+                HttpMethod.PUT, new HttpEntity<>(updatedRoom), MAP);
+        assertEquals(200, updated.getStatusCode().value());
+        assertEquals(3, ((Number) updated.getBody().get("seatingCapacity")).intValue());
+
+        ResponseEntity<Map<String, Object>> bookedRoomDelete = http.exchange(url("/api/classrooms/" + roomId),
+                HttpMethod.DELETE, HttpEntity.EMPTY, MAP);
+        assertEquals(409, bookedRoomDelete.getStatusCode().value());
+
+        // Start a fresh Spring Boot context against the same isolated database to check restart persistence.
+        try (ConfigurableApplicationContext restarted = new SpringApplicationBuilder(
+                ClassroomBookingWebApplication.class)
+                .run("--server.port=0", "--spring.config.import=", "--app.database.seed-demo=false")) {
+            int restartedPort = Integer.parseInt(restarted.getEnvironment().getProperty("local.server.port"));
+            RestTemplate restartedHttp = new RestTemplate();
+            ResponseEntity<List<Map<String, Object>>> persisted = restartedHttp.exchange(
+                    "http://127.0.0.1:" + restartedPort + "/api/customers",
+                    HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);
+            assertTrue(persisted.getBody().stream()
+                    .anyMatch(found -> email.equals(found.get("email"))));
+            ResponseEntity<List<Map<String, Object>>> persistedSchedule = restartedHttp.exchange(
+                    "http://127.0.0.1:" + restartedPort + "/api/bookings/upcoming?scope=all",
+                    HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);
+            assertTrue(persistedSchedule.getBody().stream()
+                    .anyMatch(found -> roomId.equals(found.get("classroomId").toString())));
+        }
+    }
+
+    @Test
+    void concurrentOverlappingHttpBookingsProduceOneConflictWithoutOrphanBookingUsers() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Map<String, Object> customer = createCustomer("concurrent-" + suffix + "@example.test");
+        Map<String, Object> room = createClassroom("Concurrent room " + suffix, 3);
+        String customerId = customer.get("id").toString();
+        String roomId = room.get("id").toString();
+        String firstEmail = "first-" + suffix + "@example.test";
+        String secondEmail = "second-" + suffix + "@example.test";
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<ResponseEntity<Map<String, Object>>> first = executor.submit(() -> concurrentPost(ready, start,
+                    booking(customerId, roomId, "2033-06-01T09:00:00Z", "2033-06-01T10:00:00Z", firstEmail)));
+            Future<ResponseEntity<Map<String, Object>>> second = executor.submit(() -> concurrentPost(ready, start,
+                    booking(customerId, roomId, "2033-06-01T09:00:00Z", "2033-06-01T10:00:00Z", secondEmail)));
+            assertTrue(ready.await(5, TimeUnit.SECONDS), "both HTTP requests should reach the start barrier");
+            start.countDown();
+            List<Integer> statuses = List.of(first.get(15, TimeUnit.SECONDS).getStatusCode().value(),
+                    second.get(15, TimeUnit.SECONDS).getStatusCode().value()).stream().sorted().toList();
+            assertEquals(List.of(201, 409), statuses);
+        }
+
+        assertEquals(1, countBookings(roomId, "2033-06-01T09:00:00Z", "2033-06-01T10:00:00Z"));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM booking_users WHERE email IN (?, ?)",
+                Integer.class, firstEmail, secondEmail));
+
+        ResponseEntity<Map<String, Object>> adjacentFirst = postMap("/api/bookings",
+                booking(customerId, roomId, "2033-06-01T10:00:00Z", "2033-06-01T11:00:00Z",
+                        "adjacent-first-" + suffix + "@example.test"));
+        ResponseEntity<Map<String, Object>> adjacentSecond = postMap("/api/bookings",
+                booking(customerId, roomId, "2033-06-01T11:00:00Z", "2033-06-01T12:00:00Z",
+                        "adjacent-second-" + suffix + "@example.test"));
+        assertEquals(201, adjacentFirst.getStatusCode().value());
+        assertEquals(201, adjacentSecond.getStatusCode().value());
+        assertEquals(3, countBookings(roomId, "2033-06-01T09:00:00Z", "2033-06-01T12:00:00Z"));
+    }
+
+    private ResponseEntity<Map<String, Object>> concurrentPost(CountDownLatch ready, CountDownLatch start,
+                                                               Map<String, Object> request) throws Exception {
+        ready.countDown();
+        assertTrue(start.await(5, TimeUnit.SECONDS));
+        return postMap("/api/bookings", request);
+    }
+
+    private Map<String, Object> createCustomer(String email) {
+        ResponseEntity<Map<String, Object>> response = postMap("/api/customers",
+                Map.of("type", "INDIVIDUAL", "name", "Learner " + email, "email", email));
+        assertEquals(201, response.getStatusCode().value());
+        return response.getBody();
+    }
+
+    private Map<String, Object> createClassroom(String name, int capacity) {
+        ResponseEntity<Map<String, Object>> response = postMap("/api/classrooms",
+                Map.of("name", name, "seatingCapacity", capacity, "equipment", List.of(), "accessible", true));
+        assertEquals(201, response.getStatusCode().value());
+        return response.getBody();
+    }
+
+    private Map<String, Object> booking(String customerId, String classroomId, String startsAt,
+                                       String endsAt, String bookingUserEmail) {
+        return Map.of("customerId", customerId, "classroomId", classroomId,
+                "bookingUserName", "Tutor Contact", "bookingUserEmail", bookingUserEmail,
+                "startsAt", startsAt, "endsAt", endsAt, "minCapacity", 1,
+                "accessible", false, "equipment", List.of(), "comments", "Integration fixture");
+    }
+
+    private int countBookings(String classroomId, String startsAt, String endsAt) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM bookings
+                WHERE classroom_id = ? AND starts_at >= ?::timestamptz AND ends_at <= ?::timestamptz
+                """, Integer.class, UUID.fromString(classroomId), startsAt, endsAt);
+    }
+
+    private ResponseEntity<Map<String, Object>> postMap(String path, Map<String, Object> request) {
+        return http.exchange(url(path), HttpMethod.POST, new HttpEntity<>(request), MAP);
+    }
+
+    private String url(String path) {
+        return "http://127.0.0.1:" + port + path;
+    }
+}
