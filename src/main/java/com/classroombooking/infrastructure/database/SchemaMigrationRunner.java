@@ -34,7 +34,11 @@ public final class SchemaMigrationRunner {
                 migrate(connection);
                 connection.commit();
             } catch (SQLException | IOException | RuntimeException exception) {
-                connection.rollback();
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    exception.addSuppressed(rollbackFailure);
+                }
                 throw exception;
             }
         }

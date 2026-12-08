@@ -1,24 +1,23 @@
 package com.classroombooking.web.config;
 
 import com.classroombooking.infrastructure.database.DatabaseConfig;
-import org.springframework.core.env.Environment;
 
-/** Reads managed JDBC settings from Spring's environment and imported private .env. */
+/** Validates the typed JDBC settings before creating the pooled datasource. */
 final class WebDatabaseConfig {
     private WebDatabaseConfig() {
     }
 
-    static DatabaseConfig fromEnvironment(Environment environment) {
-        String url = required(environment, "JDBC_URL");
+    static DatabaseConfig fromProperties(String jdbcUrl, String username, String password) {
+        String url = required(jdbcUrl, "JDBC_URL");
         if (!url.startsWith("jdbc:postgresql://") || url.contains("example.invalid")) {
             throw new IllegalStateException("Set JDBC_URL to a valid managed PostgreSQL JDBC URL.");
         }
-        return new DatabaseConfig(url, required(environment, "POSTGRES_USER"),
-                required(environment, "POSTGRES_PASSWORD"));
+        return new DatabaseConfig(url, required(username, "POSTGRES_USER"),
+                required(password, "POSTGRES_PASSWORD"));
     }
 
-    private static String required(Environment environment, String name) {
-        String value = environment.getProperty(name);
+    private static String required(String configuredValue, String name) {
+        String value = configuredValue;
         if (value != null) {
             value = value.strip();
             // Shell-compatible .env values may be quoted; Java properties retain those quotes.

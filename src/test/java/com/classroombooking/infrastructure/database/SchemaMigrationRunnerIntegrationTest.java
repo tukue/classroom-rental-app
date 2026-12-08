@@ -100,6 +100,7 @@ class SchemaMigrationRunnerIntegrationTest {
                     () -> new SchemaMigrationRunner(schemaConnections(schema)).migrate());
 
             assertTrue(error.getMessage().contains("incomplete classroom booking schema"));
+            // The runner rolls back the transaction that created the history table.
             assertEquals(0, tableCount(schema, "schema_migrations"));
         } finally {
             dropSchema(schema);
