@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Real HTTP-to-JDBC integration tests; run only against an isolated PostgreSQL database. */
@@ -45,23 +47,49 @@ class WebDatabaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private String testSuffix;
+
+    @AfterEach
+    void removeTestFixtures() {
+        if (testSuffix == null) {
+            return;
+        }
+        jdbc.update("""
+                DELETE FROM bookings
+                WHERE customer_id IN (SELECT customer_id FROM customers WHERE email IN (?, ?))
+                   OR classroom_id IN (SELECT classroom_id FROM classrooms WHERE name IN (?, ?))
+                """, learnerEmail(testSuffix), concurrentEmail(testSuffix),
+                tutoringRoomName(testSuffix), concurrentRoomName(testSuffix));
+        jdbc.update("DELETE FROM booking_users WHERE email IN (?, ?, ?, ?, ?)",
+                "contact-" + testSuffix + "@example.test",
+                "first-" + testSuffix + "@example.test",
+                "second-" + testSuffix + "@example.test",
+                "adjacent-first-" + testSuffix + "@example.test",
+                "adjacent-second-" + testSuffix + "@example.test");
+        jdbc.update("DELETE FROM customers WHERE email IN (?, ?)",
+                learnerEmail(testSuffix), concurrentEmail(testSuffix));
+        jdbc.update("DELETE FROM classrooms WHERE name IN (?, ?)",
+                tutoringRoomName(testSuffix), concurrentRoomName(testSuffix));
+    }
+
     @Test
     void registrationSearchBookingScheduleAndRestartUseRealPostgres() {
-        String suffix = UUID.randomUUID().toString();
-        String email = "learner-" + suffix + "@example.test";
+        testSuffix = UUID.randomUUID().toString();
+        String suffix = testSuffix;
+        String email = learnerEmail(suffix);
         Map<String, Object> customer = createCustomer(email);
-        Map<String, Object> room = createClassroom("Tutoring room " + suffix, 2);
+        Map<String, Object> room = createClassroom(tutoringRoomName(suffix), 2);
         String customerId = customer.get("id").toString();
         String roomId = room.get("id").toString();
 
         ResponseEntity<List<Map<String, Object>>> search = http.exchange(
-                url("/api/rooms/search?minCapacity=1&startsAt=2032-05-01T10:00:00Z&endsAt=2032-05-01T11:00:00Z"),
+                url("/api/rooms/search?minCapacity=1&startsAt=2027-05-01T10:00:00Z&endsAt=2027-05-01T11:00:00Z"),
                 HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);
         assertEquals(200, search.getStatusCode().value());
         assertTrue(search.getBody().stream().anyMatch(found -> roomId.equals(found.get("id").toString())));
 
         Map<String, Object> booking = booking(customerId, roomId,
-                "2032-05-01T10:00:00Z", "2032-05-01T11:00:00Z", "contact-" + suffix + "@example.test");
+                "2027-05-01T10:00:00Z", "2027-05-01T11:00:00Z", "contact-" + suffix + "@example.test");
         ResponseEntity<Map<String, Object>> created = postMap("/api/bookings", booking);
         assertEquals(201, created.getStatusCode().value());
 
@@ -90,7 +118,9 @@ class WebDatabaseIntegrationTest {
         try (ConfigurableApplicationContext restarted = new SpringApplicationBuilder(
                 ClassroomBookingWebApplication.class)
                 .run("--server.port=0", "--spring.config.import=", "--app.database.seed-demo=false")) {
-            int restartedPort = Integer.parseInt(restarted.getEnvironment().getProperty("local.server.port"));
+            String localServerPort = restarted.getEnvironment().getProperty("local.server.port");
+            assertNotNull(localServerPort, "Restarted application must publish its bound HTTP port");
+            int restartedPort = Integer.parseInt(localServerPort);
             RestTemplate restartedHttp = new RestTemplate();
             ResponseEntity<List<Map<String, Object>>> persisted = restartedHttp.exchange(
                     "http://127.0.0.1:" + restartedPort + "/api/customers",
@@ -107,9 +137,10 @@ class WebDatabaseIntegrationTest {
 
     @Test
     void concurrentOverlappingHttpBookingsProduceOneConflictWithoutOrphanBookingUsers() throws Exception {
-        String suffix = UUID.randomUUID().toString();
-        Map<String, Object> customer = createCustomer("concurrent-" + suffix + "@example.test");
-        Map<String, Object> room = createClassroom("Concurrent room " + suffix, 3);
+        testSuffix = UUID.randomUUID().toString();
+        String suffix = testSuffix;
+        Map<String, Object> customer = createCustomer(concurrentEmail(suffix));
+        Map<String, Object> room = createClassroom(concurrentRoomName(suffix), 3);
         String customerId = customer.get("id").toString();
         String roomId = room.get("id").toString();
         String firstEmail = "first-" + suffix + "@example.test";
@@ -119,9 +150,9 @@ class WebDatabaseIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<ResponseEntity<Map<String, Object>>> first = executor.submit(() -> concurrentPost(ready, start,
-                    booking(customerId, roomId, "2033-06-01T09:00:00Z", "2033-06-01T10:00:00Z", firstEmail)));
+                    booking(customerId, roomId, "2027-06-01T09:00:00Z", "2027-06-01T10:00:00Z", firstEmail)));
             Future<ResponseEntity<Map<String, Object>>> second = executor.submit(() -> concurrentPost(ready, start,
-                    booking(customerId, roomId, "2033-06-01T09:00:00Z", "2033-06-01T10:00:00Z", secondEmail)));
+                    booking(customerId, roomId, "2027-06-01T09:00:00Z", "2027-06-01T10:00:00Z", secondEmail)));
             assertTrue(ready.await(5, TimeUnit.SECONDS), "both HTTP requests should reach the start barrier");
             start.countDown();
             List<Integer> statuses = List.of(first.get(15, TimeUnit.SECONDS).getStatusCode().value(),
@@ -129,19 +160,19 @@ class WebDatabaseIntegrationTest {
             assertEquals(List.of(201, 409), statuses);
         }
 
-        assertEquals(1, countBookings(roomId, "2033-06-01T09:00:00Z", "2033-06-01T10:00:00Z"));
+        assertEquals(1, countBookings(roomId, "2027-06-01T09:00:00Z", "2027-06-01T10:00:00Z"));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM booking_users WHERE email IN (?, ?)",
                 Integer.class, firstEmail, secondEmail));
 
         ResponseEntity<Map<String, Object>> adjacentFirst = postMap("/api/bookings",
-                booking(customerId, roomId, "2033-06-01T10:00:00Z", "2033-06-01T11:00:00Z",
+                booking(customerId, roomId, "2027-06-01T10:00:00Z", "2027-06-01T11:00:00Z",
                         "adjacent-first-" + suffix + "@example.test"));
         ResponseEntity<Map<String, Object>> adjacentSecond = postMap("/api/bookings",
-                booking(customerId, roomId, "2033-06-01T11:00:00Z", "2033-06-01T12:00:00Z",
+                booking(customerId, roomId, "2027-06-01T11:00:00Z", "2027-06-01T12:00:00Z",
                         "adjacent-second-" + suffix + "@example.test"));
         assertEquals(201, adjacentFirst.getStatusCode().value());
         assertEquals(201, adjacentSecond.getStatusCode().value());
-        assertEquals(3, countBookings(roomId, "2033-06-01T09:00:00Z", "2033-06-01T12:00:00Z"));
+        assertEquals(3, countBookings(roomId, "2027-06-01T09:00:00Z", "2027-06-01T12:00:00Z"));
     }
 
     private ResponseEntity<Map<String, Object>> concurrentPost(CountDownLatch ready, CountDownLatch start,
@@ -186,5 +217,21 @@ class WebDatabaseIntegrationTest {
 
     private String url(String path) {
         return "http://127.0.0.1:" + port + path;
+    }
+
+    private String learnerEmail(String suffix) {
+        return "learner-" + suffix + "@example.test";
+    }
+
+    private String concurrentEmail(String suffix) {
+        return "concurrent-" + suffix + "@example.test";
+    }
+
+    private String tutoringRoomName(String suffix) {
+        return "Tutoring room " + suffix;
+    }
+
+    private String concurrentRoomName(String suffix) {
+        return "Concurrent room " + suffix;
     }
 }
