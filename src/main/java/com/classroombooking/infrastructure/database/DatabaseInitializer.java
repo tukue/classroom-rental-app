@@ -11,7 +11,7 @@ import java.sql.Statement;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-/** Creates the relational schema and applies idempotent starter data at application startup. */
+/** Applies versioned schema migrations and optional demonstration data at application startup. */
 public final class DatabaseInitializer {
     private final ConnectionFactory connectionFactory;
 
@@ -19,33 +19,37 @@ public final class DatabaseInitializer {
         this.connectionFactory = Objects.requireNonNull(connectionFactory);
     }
 
-    /** Applies schema and seed scripts as one transaction. */
+    /** Applies schema migrations and the demonstration seed in one transaction. */
     public void initialize() throws SQLException, IOException {
         initialize(true);
     }
 
-    /** Applies the schema and optionally installs the one-time demonstration inventory. */
+    /** Applies schema migrations and optionally installs the one-time demonstration inventory. */
     public void initialize(boolean includeDemonstrationSeed) throws SQLException, IOException {
         try (Connection connection = connectionFactory.openConnection()) {
             connection.setAutoCommit(false);
             try {
-                executeScript(connection, "/db/schema.sql");
+                new SchemaMigrationRunner(connectionFactory).migrate(connection);
                 if (includeDemonstrationSeed) {
-                    try (Statement statement = connection.createStatement()) {
-                        // The marker and seed commit together, including on concurrent startup.
-                        int inserted = statement.executeUpdate("""
-                                INSERT INTO applied_database_seeds (name) VALUES ('demonstration-inventory')
-                                ON CONFLICT DO NOTHING
-                                """);
-                        if (inserted == 1) {
-                            executeScript(connection, "/db/seed.sql");
-                        }
-                    }
+                    applyDemonstrationSeed(connection);
                 }
                 connection.commit();
             } catch (SQLException | IOException exception) {
                 connection.rollback();
                 throw exception;
+            }
+        }
+    }
+
+    private void applyDemonstrationSeed(Connection connection) throws SQLException, IOException {
+        try (Statement statement = connection.createStatement()) {
+            // The marker and seed commit together, including on concurrent startup.
+            int inserted = statement.executeUpdate("""
+                    INSERT INTO applied_database_seeds (name) VALUES ('demonstration-inventory')
+                    ON CONFLICT DO NOTHING
+                    """);
+            if (inserted == 1) {
+                executeScript(connection, "/db/seed.sql");
             }
         }
     }
