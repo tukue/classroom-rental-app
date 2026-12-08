@@ -83,7 +83,7 @@ Status: **complete and verified (2026-12-08)**. The web runtime uses a bounded H
 - [x] Make demonstration seeding opt-in for development/test. Web startup defaults to no seed; the browser runner opts in for its containerized PostgreSQL test database. Console startup retains its existing demonstration seed.
 - [x] Verify clean schema setup and repeatable initialization against containerized PostgreSQL. Repository tests verify JDBC resources are closed; pool bounds/timeouts are configurable.
 
-Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 200 tests run, 199 passed, 1 opt-in connection test skipped; coverage passed. Migration integration tests cover clean setup, legacy-schema baseline with existing data preserved, checksum validation, incomplete-schema rejection, and rejection of a database version newer than the app. The browser runner explicitly opts into demonstration data; normal web startup does not seed it.
+Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 202 tests run, 201 passed, 1 opt-in connection test skipped; coverage passed. Migration integration tests cover clean setup, legacy-schema baseline with existing data preserved, checksum validation, incomplete-schema rejection, and rejection of a database version newer than the app. The browser runner explicitly opts into demonstration data; normal web startup does not seed it.
 
 **Done when:** a clean database initializes, existing data survives baseline/upgrade setup, the web connection pool is bounded/configurable, demo seeding is controlled, and console/JDBC tests pass.
 
@@ -99,7 +99,7 @@ Depends on phase 4; add relevant tests throughout earlier phases too.
 
 Status: implementation and containerized PostgreSQL verification complete (2026-12-08). CI is configured to run the full browser workflow; its first GitHub Actions run is the final clean-checkout confirmation.
 
-Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 200 tests run, 199 passed, 1 opt-in connection test skipped; coverage check passed. The 21 Node frontend behavior checks passed. The GitHub workflow installs Chromium with its runtime dependencies and invokes `scripts/verify-web-ui.sh` against a containerized test database; the first hosted browser run remains pending.
+Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 202 tests run, 201 passed, 1 opt-in connection test skipped; coverage check passed. The 21 Node frontend behavior checks passed. The GitHub workflow installs Chromium with its runtime dependencies and invokes `scripts/verify-web-ui.sh` against a containerized test database; the first hosted browser run remains pending.
 
 **Done when:** a clean checkout passes the documented CI checks and the critical browser and database workflows are reproducible.
 

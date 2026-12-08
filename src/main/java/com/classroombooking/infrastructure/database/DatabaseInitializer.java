@@ -34,8 +34,12 @@ public final class DatabaseInitializer {
                     applyDemonstrationSeed(connection);
                 }
                 connection.commit();
-            } catch (SQLException | IOException exception) {
-                connection.rollback();
+            } catch (SQLException | IOException | RuntimeException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    exception.addSuppressed(rollbackFailure);
+                }
                 throw exception;
             }
         }

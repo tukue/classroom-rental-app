@@ -156,6 +156,8 @@ mvn spring-boot:run
 
 The JDBC URL may be shell-quoted in `.env`; the web configuration removes the surrounding quotes. Process environment variables override the file. Missing settings stop startup instead of falling back to local PostgreSQL. Local web runs must supply an explicit local JDBC URL.
 
+Spring binds `JDBC_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `app.database.seed-demo` into the typed `WebDatabaseProperties` configuration. It validates the JDBC URL and required credentials before constructing the pool.
+
 The web app still connects to PostgreSQL using JDBC. HikariCP only manages/reuses a bounded set of database connections; it does not replace PostgreSQL or alter repository SQL. Defaults are 10 maximum connections and 1 minimum idle connection. Override these with `DB_POOL_MAX_SIZE` and `DB_POOL_MIN_IDLE`; connection timeout and maximum lifetime are configurable with `DB_POOL_CONNECTION_TIMEOUT_MS` and `DB_POOL_MAX_LIFETIME_MS`.
 
 To use the configured managed Neon database for the web app, run:
@@ -242,7 +244,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-08): **200 tests run, 199 passed, 1 opt-in connection test skipped; coverage check passed** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
+Latest full verification (2026-12-08): **202 tests run, 201 passed, 1 opt-in connection test skipped; coverage check passed** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 

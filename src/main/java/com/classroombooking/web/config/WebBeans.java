@@ -25,7 +25,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.core.env.Environment;
 
 /** Wires the existing console-era services and JDBC repositories as Spring beans. */
 @Configuration(proxyBeanMethods = false)
@@ -34,8 +33,9 @@ public class WebBeans {
 
     @Bean
     @ConfigurationProperties("spring.datasource.hikari")
-    HikariDataSource dataSource(Environment environment) {
-        var config = WebDatabaseConfig.fromEnvironment(environment);
+    HikariDataSource dataSource(WebDatabaseProperties properties) {
+        var config = WebDatabaseConfig.fromProperties(
+                properties.jdbcUrl(), properties.username(), properties.password());
         return DataSourceBuilder.create().type(HikariDataSource.class)
                 .url(config.jdbcUrl()).username(config.username()).password(config.password()).build();
     }
