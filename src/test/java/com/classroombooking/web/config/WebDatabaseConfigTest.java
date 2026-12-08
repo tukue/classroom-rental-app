@@ -1,7 +1,7 @@
 package com.classroombooking.web.config;
 
 import com.classroombooking.infrastructure.database.DatabaseConfig;
-import com.classroombooking.infrastructure.database.DatabaseManager;
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -25,7 +25,7 @@ class WebDatabaseConfigTest {
         var environment = configured();
         assertEquals(new DatabaseConfig("jdbc:postgresql://managed.example.test/training?sslmode=require",
                 "training_user", "test-password"), WebDatabaseConfig.fromEnvironment(environment));
-        assertInstanceOf(DatabaseManager.class, new WebBeans().connectionFactory(environment));
+        assertInstanceOf(HikariDataSource.class, new WebBeans().dataSource(environment));
     }
 
     @ParameterizedTest

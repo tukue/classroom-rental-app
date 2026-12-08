@@ -109,7 +109,9 @@ public final class JdbcCustomerRepository implements CustomerRepository {
         try (Connection connection = connectionFactory.openConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, customerId);
-            statement.executeUpdate();
+            if (statement.executeUpdate() == 0) {
+                throw new IllegalArgumentException("Customer was not found.");
+            }
         } catch (SQLException exception) {
             throw persistenceFailure("Customer could not be deleted. Please try again.", exception);
         }

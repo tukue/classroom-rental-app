@@ -8,7 +8,6 @@ import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
 import com.classroombooking.application.roomsearch.RoomSearchService;
 import com.classroombooking.infrastructure.database.ConnectionFactory;
 import com.classroombooking.infrastructure.database.DatabaseInitializer;
-import com.classroombooking.infrastructure.database.DatabaseManager;
 import com.classroombooking.infrastructure.persistence.JdbcBookingAvailabilityRepository;
 import com.classroombooking.infrastructure.persistence.JdbcBookingRepository;
 import com.classroombooking.infrastructure.persistence.JdbcBookingUserRepository;
@@ -18,6 +17,10 @@ import com.classroombooking.infrastructure.persistence.JdbcEquipmentRepository;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Clock;
+import javax.sql.DataSource;
+import org.springframework.boot.jdbc.DataSourceBuilder;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -27,16 +30,25 @@ import org.springframework.core.env.Environment;
 public class WebBeans {
 
     @Bean
-    ConnectionFactory connectionFactory(Environment environment) {
-        return new DatabaseManager(WebDatabaseConfig.fromEnvironment(environment));
+    @ConfigurationProperties("spring.datasource.hikari")
+    DataSource dataSource(Environment environment) {
+        var config = WebDatabaseConfig.fromEnvironment(environment);
+        return DataSourceBuilder.create().type(com.zaxxer.hikari.HikariDataSource.class)
+                .url(config.jdbcUrl()).username(config.username()).password(config.password()).build();
     }
 
-    /** Initializes the schema during context refresh, before the web server accepts requests. */
     @Bean
-    DatabaseInitializer databaseInitializer(ConnectionFactory connectionFactory) {
+    ConnectionFactory connectionFactory(DataSource dataSource) {
+        return dataSource::getConnection;
+    }
+
+    /** Initializes the existing idempotent schema before the web server accepts requests. */
+    @Bean
+    DatabaseInitializer databaseInitializer(ConnectionFactory connectionFactory,
+                                            @Value("${app.database.seed-demo:false}") boolean seedDemoData) {
         DatabaseInitializer initializer = new DatabaseInitializer(connectionFactory);
         try {
-            initializer.initialize();
+            initializer.initialize(seedDemoData);
         } catch (SQLException | IOException exception) {
             throw new IllegalStateException(
                     "Database initialization failed. Check its configuration and logs.", exception);

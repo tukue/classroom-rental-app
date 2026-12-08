@@ -41,6 +41,22 @@ class JdbcCustomerRepositoryTest {
     }
 
     @Test
+    void missingDeleteIsAClientErrorAndClosesJdbcResources() throws Exception {
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeUpdate()).thenReturn(0);
+        var repository = new JdbcCustomerRepository(() -> connection);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> repository.deleteById(UUID.randomUUID()));
+
+        assertEquals("Customer was not found.", error.getMessage());
+        verify(statement).close();
+        verify(connection).close();
+    }
+
+    @Test
     void duplicateEmailOnUpdateIsAClientErrorAndKeepsSqlCause() throws Exception {
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);

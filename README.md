@@ -58,7 +58,8 @@ Booking cancellation, rescheduling, recurrence, authentication, customer editing
 - Java 25 and Maven
 - Spring Boot 3.5 (web layer: REST controllers, static frontend, bean wiring)
 - PostgreSQL 17
-- JDBC PostgreSQL driver
+- JDBC and the PostgreSQL driver (the database remains PostgreSQL for both application entry points)
+- HikariCP for Spring Boot's bounded PostgreSQL connection pool
 - Docker Compose for the local database
 - JUnit 5, Spring MockMvc, and JaCoCo for testing and line-coverage enforcement
 
@@ -74,7 +75,7 @@ The job-training environment uses Neon managed PostgreSQL for actual classroom, 
    bash scripts/run-neon.sh
    ```
 
-The launcher loads `.env` and runs `mvn compile exec:java`. `JDBC_URL` overrides local host/port settings, so no Docker database is needed for this command. PostgreSQL startup initialization creates the application tables and applies the demonstration seed once, including `btree_gist` for overlapping-booking protection. The initial database role needs schema/extension creation permissions. Use the actual Neon hostname and TLS parameters from its connection details. For JDBC, the channel-binding parameter is `channelBinding=require`, rather than the libpq spelling `channel_binding=require`.
+The launcher loads `.env` and runs `mvn compile exec:java`. `JDBC_URL` overrides local host/port settings, so no Docker database is needed for this command. The console retains its startup initialization and one-time demonstration seed. Use the actual Neon hostname and TLS parameters from its connection details. For JDBC, the channel-binding parameter is `channelBinding=require`, rather than the libpq spelling `channel_binding=require`.
 
 To verify persistence, register a demonstration customer (for example Alice), create a booking, note its reference, and restart the app. The customer and booking should remain available. Neon's SQL editor can also verify `SELECT * FROM bookings ORDER BY starts_at DESC;`. If a database connection fails, the app reports the failure rather than falling back to local PostgreSQL.
 
@@ -154,15 +155,19 @@ mvn spring-boot:run
 
 The JDBC URL may be shell-quoted in `.env`; the web configuration removes the surrounding quotes. Process environment variables override the file. Missing settings stop startup instead of falling back to local PostgreSQL. Local web runs must supply an explicit local JDBC URL.
 
+The web app still connects to PostgreSQL using JDBC. HikariCP only manages/reuses a bounded set of database connections; it does not replace PostgreSQL or alter repository SQL. Defaults are 10 maximum connections and 1 minimum idle connection. Override these with `DB_POOL_MAX_SIZE` and `DB_POOL_MIN_IDLE`; connection timeout and maximum lifetime are configurable with `DB_POOL_CONNECTION_TIMEOUT_MS` and `DB_POOL_MAX_LIFETIME_MS`.
+
 To use the configured managed Neon database for the web app, run:
 
 ```bash
 bash scripts/run-web-neon.sh
 ```
 
-This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher. Normal web actions write to the configured managed database; startup applies the schema and pending catalog seeds there. Verification scripts continue to use separate isolated PostgreSQL databases. The browser runner disables the private file import and supplies its isolated JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
+This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher.
 
-Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The schema is initialized before the server accepts requests.
+Web startup uses the existing JDBC `DatabaseInitializer` to execute the idempotent `db/schema.sql`. Demonstration inventory is not seeded during normal web startup; set `app.database.seed-demo=true` only for a development/test run that needs the sample rooms. The isolated browser verification runner enables this setting for its disposable database. Flyway is not included; versioned schema migration tooling is deferred. This initializer supports the current schema setup, but it does not provide migration history or automatic upgrades for future schema changes. Verification scripts continue to use separate isolated PostgreSQL databases. The browser runner disables the private file import and supplies its isolated JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
+
+Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The JDBC initializer prepares the schema before the server accepts requests.
 
 To book from the browser, open **Book a room**, enter the start/end times and room requirements, and select **Find available rooms**. Choose **Book** beside an available room, select a registered customer, enter the booking contact's name/email and optional comments, and confirm. You can also start with **Book** beside a room in **Classrooms** to check that room's availability. Register a customer in **Customers** first if the customer list is empty.
 

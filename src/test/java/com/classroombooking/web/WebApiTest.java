@@ -26,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.classroombooking.application.persistence.PersistenceException;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -66,6 +67,9 @@ class WebApiTest {
 
     @MockitoBean
     private ConnectionFactory connectionFactory;
+
+    @MockitoBean
+    private DataSource dataSource;
 
     @MockitoBean
     private DatabaseInitializer databaseInitializer;
