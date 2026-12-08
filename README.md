@@ -33,7 +33,7 @@ Assessment date: 2026-11-30. Compared the current source with [PROJECT_REQUIREME
 | Search by time, capacity, equipment, and accessibility | Implemented | `RoomSearchService` filters rooms with streams and excludes overlapping bookings through `JdbcBookingAvailabilityRepository`. |
 | Create bookings linked to a customer and booking user | Implemented | `BookingController`, `BookingService`, and `JdbcBookingRepository` validate room fit and persist the associations transactionally. |
 | Optional booking comments | Implemented | The console accepts comments and `JdbcBookingRepository` saves them in `bookings.comments`. |
-| Prevent overlapping bookings | Implemented | Service/repository conflict checks plus the PostgreSQL exclusion constraint in `schema.sql`; adjacent intervals are allowed. |
+| Prevent overlapping bookings | Implemented | Service/repository conflict checks plus the PostgreSQL exclusion constraint in `db/migrations/V1__initial_schema.sql`; adjacent intervals are allowed. |
 | View upcoming bookings for a classroom | Implemented | Menu option 8, `BookingScheduleController`, `BookingScheduleService`, and `JdbcBookingRepository`. |
 | View upcoming bookings for a customer | Implemented | Menu option 9 and the corresponding schedule query. |
 | View all upcoming bookings | Implemented | Menu option 10; SQL filters by start time; SQL selects time/scope; the schedule service validates the cutoff and sorts chronologically with streams. |
@@ -60,6 +60,7 @@ Booking cancellation, rescheduling, recurrence, authentication, customer editing
 - PostgreSQL 17
 - JDBC and the PostgreSQL driver (the database remains PostgreSQL for both application entry points)
 - HikariCP for Spring Boot's bounded PostgreSQL connection pool
+- A lightweight JDBC migration runner for versioned schema setup
 - Docker Compose for the local database
 - JUnit 5, Spring MockMvc, and JaCoCo for testing and line-coverage enforcement
 
@@ -165,9 +166,9 @@ bash scripts/run-web-neon.sh
 
 This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher.
 
-Web startup uses the existing JDBC `DatabaseInitializer` to execute the idempotent `db/schema.sql`. Demonstration inventory is not seeded during normal web startup; set `app.database.seed-demo=true` only for a development/test run that needs the sample rooms. The browser verification script enables this setting for its containerized PostgreSQL test database. Flyway is not included; versioned schema migration tooling is deferred. This initializer supports the current schema setup, but it does not provide migration history or automatic upgrades for future schema changes. Verification scripts use containerized PostgreSQL test databases. The browser runner supplies its test database JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
+Web startup uses the JDBC `DatabaseInitializer` and the project's versioned JDBC migration runner. A clean database runs `db/migrations/V1__initial_schema.sql`; an existing database with the complete legacy schema is recorded at V1 without rerunning the creation script. Incomplete legacy schemas and databases with a newer version stop startup. Applied versions and SHA-256 checksums are recorded in `schema_migrations`, so editing an applied script is rejected. Add future migrations as numbered SQL files and register them in `SchemaMigrationRunner`. Demonstration inventory is not seeded during normal web startup; set `app.database.seed-demo=true` only for a development/test run that needs the sample rooms. The browser verification script enables this setting for its containerized PostgreSQL test database. Verification scripts use containerized PostgreSQL test databases, not Neon. The browser runner supplies its test database JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
 
-Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The JDBC initializer prepares the schema before the server accepts requests.
+Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The JDBC migration runner prepares the schema before the server accepts requests.
 
 To book from the browser, open **Book a room**, enter the start/end times and room requirements, and select **Find available rooms**. Choose **Book** beside an available room, select a registered customer, enter the booking contact's name/email and optional comments, and confirm. You can also start with **Book** beside a room in **Classrooms** to check that room's availability. Register a customer in **Customers** first if the customer list is empty.
 
@@ -241,7 +242,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-08): **195 tests run, 194 passed, 1 opt-in connection test skipped; coverage check passed** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required) and `WebDatabaseIntegrationTest` (real HTTP, Spring services, JDBC repositories, and PostgreSQL) covering registration, search, booking, schedules, uniqueness, classroom constraints, application-context restart persistence, overlapping requests, rollback of the losing booking user's insert, and adjacent bookings.
+Latest full verification (2026-12-08): **200 tests run, 199 passed, 1 opt-in connection test skipped; coverage check passed** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 

@@ -14,7 +14,7 @@ The project already has a working web application structure. Continue improving 
 | REST endpoints | Customer registration/listing, classroom CRUD, equipment listing, room search, booking creation, upcoming schedules | Validation and typed response contracts completed in phases 2–3 |
 | Browser interface | Static HTML/CSS/JavaScript with Customers, Classrooms, Book a room, and Schedule tabs; phase 3 browser flows verified | Access control and operational deployment in later phases |
 | Business rules | Shared domain records and application services validate room requirements, time ranges, customer selection, and availability | Preserve rules across both entry points |
-| Persistence | PostgreSQL JDBC repositories, transactional booking writes, database overlap constraints | Add pooled web connections and controlled schema migrations |
+| Persistence | PostgreSQL JDBC repositories, transactional booking writes, database overlap constraints | HikariCP pooling and versioned JDBC migrations are implemented; validate upgrade rehearsals |
 | Errors | Advice returns JSON errors for domain failures and HTTP 409 for booking conflicts | Normalize malformed-body and parameter errors; hide internal persistence details |
 | Tests | Domain, service, console, JDBC integration tests and repository-mocked `WebApiTest` | Exercise HTTP-to-database behavior and browser flows |
 | Build | Java 25, Maven, Spring Boot plugin with a separate web artifact | Verify launch/package commands and CI coverage for both entry points |
@@ -74,18 +74,18 @@ Implementation evidence (2026-12-07):
 
 ## Phase 4 — Adapt database configuration for the web runtime
 
-Status: **complete and verified (2026-12-08)**. The web runtime uses a bounded HikariCP pool and the existing JDBC schema initializer. Per the user's decision, versioned migration tooling is deferred and is not part of this phase's delivered scope.
+Status: **complete and verified (2026-12-08)**. The web runtime uses a bounded HikariCP pool and a lightweight, versioned JDBC migration runner; Flyway is not used.
 
 - [x] Introduce Spring-managed HikariCP datasource configuration for the web app, adapting the existing `ConnectionFactory` port so JDBC repositories remain reusable. Pool size and timeouts are configurable with `DB_POOL_*` environment variables.
 - [x] Keep repository SQL and transaction ownership intact during the connection change. No second transaction mechanism was added around manual booking transactions.
 - [x] Separate development, test, and deployment settings; retain environment-based secrets and document compatibility with current launch scripts.
-- [Deferred] Versioned schema migrations. The current initializer applies idempotent `schema.sql`; migrations remain a future task before schema changes that require an upgrade path.
+- [x] Add versioned JDBC migrations with applied-version checksums and baseline existing databases at V1. Clean databases run V1; complete legacy schemas are baselined without replaying table creation; partial schemas and databases with a newer version fail startup.
 - [x] Make demonstration seeding opt-in for development/test. Web startup defaults to no seed; the browser runner opts in for its containerized PostgreSQL test database. Console startup retains its existing demonstration seed.
 - [x] Verify clean schema setup and repeatable initialization against containerized PostgreSQL. Repository tests verify JDBC resources are closed; pool bounds/timeouts are configurable.
 
-Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 193 tests run, 192 passed, 1 opt-in connection test skipped, and the 90% line-coverage check passed. The browser runner explicitly opts into demonstration data; normal web startup does not seed it.
+Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 200 tests run, 199 passed, 1 opt-in connection test skipped; coverage passed. Migration integration tests cover clean setup, legacy-schema baseline with existing data preserved, checksum validation, incomplete-schema rejection, and rejection of a database version newer than the app. The browser runner explicitly opts into demonstration data; normal web startup does not seed it.
 
-**Done when:** a clean database initializes, repeated initialization preserves existing records, the web connection pool is bounded/configurable, demo seeding is controlled, and console/JDBC tests pass. Schema migration tooling is tracked separately as deferred work.
+**Done when:** a clean database initializes, existing data survives baseline/upgrade setup, the web connection pool is bounded/configurable, demo seeding is controlled, and console/JDBC tests pass.
 
 ## Phase 5 — Verify the complete web application
 
@@ -99,7 +99,7 @@ Depends on phase 4; add relevant tests throughout earlier phases too.
 
 Status: implementation and containerized PostgreSQL verification complete (2026-12-08). CI is configured to run the full browser workflow; its first GitHub Actions run is the final clean-checkout confirmation.
 
-Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 195 tests run, 194 passed, 1 opt-in connection test skipped; coverage check passed. The 21 Node frontend behavior checks passed. The GitHub workflow installs Chromium with its runtime dependencies and invokes `scripts/verify-web-ui.sh` against a containerized test database; the first hosted browser run remains pending.
+Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 200 tests run, 199 passed, 1 opt-in connection test skipped; coverage check passed. The 21 Node frontend behavior checks passed. The GitHub workflow installs Chromium with its runtime dependencies and invokes `scripts/verify-web-ui.sh` against a containerized test database; the first hosted browser run remains pending.
 
 **Done when:** a clean checkout passes the documented CI checks and the critical browser and database workflows are reproducible.
 

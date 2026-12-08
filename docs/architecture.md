@@ -115,7 +115,7 @@ flowchart TB
 ### Web layer (Spring Boot)
 
 - **Entry point — `ClassroomBookingWebApplication`:** Spring Boot application with embedded Tomcat on port `8080` (`SERVER_PORT` override). The console entry point `Main` is unchanged; `spring-boot-maven-plugin` uses `<classifier>web</classifier>` so the console jar still runs `Main`.
-- **Wiring — `WebBeans`:** declares the existing JDBC repositories, services, `RoomRequirementsFactory`, and `DatabaseManager` connection factory as Spring beans. Schema initialization runs while the `DatabaseInitializer` bean is created, before the web server accepts requests.
+- **Wiring — `WebBeans`:** declares the Hikari datasource, existing JDBC repositories and services, `RoomRequirementsFactory`, and the `ConnectionFactory` adapter as Spring beans. The custom JDBC migration runner initializes the schema before repositories are created and before the web server accepts requests.
 - **Controllers — `com.classroombooking.web.controller`:** thin REST adapters over the same application services the console uses. They translate JSON/query parameters into service calls and map domain records to response maps. No SQL or domain rules live here.
 - **Errors — `ApiExceptionAdvice`:** `IllegalArgumentException` and `EquipmentNotRegisteredException` → `400`, `BookingDuplicateException` → `409`, all as `{"error": "..."}`.
 - **Frontend — `static/index.html`:** dependency-free single-page UI (Customers, Classrooms, Search & Book, Schedule) calling the REST API with `fetch`.
