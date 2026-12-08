@@ -74,13 +74,13 @@ Implementation evidence (2026-12-07):
 
 ## Phase 4 — Adapt database configuration for the web runtime
 
-Status: next implementation phase. Depends on phase 3. Deliver connection management and migrations in separate changes.
+Status: implementation started; verification pending. The web datasource and initial Flyway migration are in place. Do not mark complete until isolated clean/upgrade rehearsals and connection lifecycle checks pass.
 
-- Introduce Spring-managed datasource configuration and connection pooling for the web app, adapting the existing `ConnectionFactory` port so JDBC repositories remain reusable.
+- [x] Introduce Spring-managed HikariCP datasource configuration for the web app, adapting the existing `ConnectionFactory` port so JDBC repositories remain reusable. Pool size and timeouts are configurable with `DB_POOL_*` environment variables.
 - Keep repository SQL and transaction ownership intact during the connection change. Do not add a second transaction mechanism around manual booking transactions without an explicit redesign.
 - Separate development, test, and deployment settings; retain environment-based secrets and document compatibility with current launch scripts.
-- Introduce versioned schema migrations. Define and verify a baseline procedure for existing local/Neon databases before replacing startup initialization.
-- Restrict demonstration seeding to an explicit development/test setting.
+- [x] Introduce a versioned Flyway schema migration. Existing databases with the current schema are baselined at version 1 (`spring.flyway.baseline-on-migrate`); new databases execute V1. Rehearsal and compatibility verification are still required before deployment.
+- [ ] Make demonstration seeding opt-in for development/test. Web startup currently does not seed; console/JDBC initialization retains its legacy seed behavior.
 - Test clean database setup, upgrade of an existing database, startup failure, and connection cleanup. Use only isolated databases for migration rehearsals.
 
 **Done when:** existing data survives an upgrade rehearsal, an empty database initializes correctly, concurrent requests use bounded pooled connections, and console/JDBC tests still pass.

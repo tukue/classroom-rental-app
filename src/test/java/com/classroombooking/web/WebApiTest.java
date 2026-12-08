@@ -9,7 +9,6 @@ import com.classroombooking.domain.model.CompanyCustomer;
 import com.classroombooking.domain.model.Equipment;
 import com.classroombooking.domain.model.IndividualCustomer;
 import com.classroombooking.infrastructure.database.ConnectionFactory;
-import com.classroombooking.infrastructure.database.DatabaseInitializer;
 import com.classroombooking.infrastructure.persistence.JdbcBookingAvailabilityRepository;
 import com.classroombooking.infrastructure.persistence.JdbcBookingRepository;
 import com.classroombooking.infrastructure.persistence.JdbcBookingUserRepository;
@@ -50,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Web-layer tests with mocked JDBC repositories; no database required. */
-@SpringBootTest
+@SpringBootTest(properties = "spring.flyway.enabled=false")
 @AutoConfigureMockMvc
 class WebApiTest {
 
@@ -66,9 +65,6 @@ class WebApiTest {
 
     @MockitoBean
     private ConnectionFactory connectionFactory;
-
-    @MockitoBean
-    private DatabaseInitializer databaseInitializer;
 
     @MockitoBean
     private JdbcCustomerRepository customerRepository;
