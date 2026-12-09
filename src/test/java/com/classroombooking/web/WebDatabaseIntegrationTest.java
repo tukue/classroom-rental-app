@@ -1,5 +1,11 @@
 package com.classroombooking.web;
 
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import org.junit.jupiter.api.BeforeEach;
+import java.time.Instant;
+import java.time.Clock;
+
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,6 +30,7 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,6 +40,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "app.database.seed-demo=false")
 class WebDatabaseIntegrationTest {
+    @MockitoBean
+    private Clock bookingClock;
+
+    @BeforeEach
+    void freezeBookingClock() {
+        when(bookingClock.instant())
+                .thenReturn(Instant.parse("2026-12-01T00:00:00Z"));
+    }
+
     private static final ParameterizedTypeReference<Map<String, Object>> MAP =
             new ParameterizedTypeReference<>() { };
     private static final ParameterizedTypeReference<List<Map<String, Object>>> LIST_OF_MAPS =

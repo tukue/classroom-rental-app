@@ -44,6 +44,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -521,7 +522,8 @@ class DatabaseIntegrationTest {
         OffsetDateTime startsAt = OffsetDateTime.parse("2026-12-03T09:00Z");
         OffsetDateTime endsAt = OffsetDateTime.parse("2026-12-03T10:00Z");
         String bookingUserEmail = "booking-user-" + suffix + "@example.test";
-        BookingService service = new BookingService(bookings, bookingUsers, classrooms, customers);
+        BookingService service = new BookingService(bookings, bookingUsers, classrooms, customers,
+                    Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC));
         BookingController bookingController = new BookingController(service, requirementsFactory);
         RoomSearchController searchController = new RoomSearchController(
                 new RoomSearchService(classrooms, new JdbcBookingAvailabilityRepository(databaseManager)),
@@ -650,7 +652,8 @@ class DatabaseIntegrationTest {
         JdbcEquipmentRepository equipment = new JdbcEquipmentRepository(databaseManager);
         RoomRequirementsFactory requirements = new RoomRequirementsFactory(equipment);
         BookingService service = new BookingService(new JdbcBookingRepository(databaseManager),
-                new JdbcBookingUserRepository(databaseManager), classrooms, customers);
+                new JdbcBookingUserRepository(databaseManager), classrooms, customers,
+                    Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC));
         return new BookingController(service, requirements);
     }
 

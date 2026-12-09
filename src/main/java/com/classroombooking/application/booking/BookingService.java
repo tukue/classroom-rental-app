@@ -9,6 +9,7 @@ import com.classroombooking.domain.repository.BookingUserRepository;
 import com.classroombooking.domain.repository.ClassroomRepository;
 import com.classroombooking.domain.repository.CustomerRepository;
 
+import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -18,19 +19,32 @@ public final class BookingService {
     private final BookingUserRepository bookingUserRepository;
     private final ClassroomRepository classroomRepository;
     private final CustomerRepository customerRepository;
+    private final Clock clock;
 
     public BookingService(BookingRepository bookingRepository,
                           BookingUserRepository bookingUserRepository,
                           ClassroomRepository classroomRepository,
                           CustomerRepository customerRepository) {
+        this(bookingRepository, bookingUserRepository, classroomRepository, customerRepository, Clock.systemUTC());
+    }
+
+    public BookingService(BookingRepository bookingRepository,
+                          BookingUserRepository bookingUserRepository,
+                          ClassroomRepository classroomRepository,
+                          CustomerRepository customerRepository,
+                          Clock clock) {
         this.bookingRepository = Objects.requireNonNull(bookingRepository);
         this.bookingUserRepository = Objects.requireNonNull(bookingUserRepository);
         this.classroomRepository = Objects.requireNonNull(classroomRepository);
         this.customerRepository = Objects.requireNonNull(customerRepository);
+        this.clock = Objects.requireNonNull(clock);
     }
 
     public Booking createBooking(BookingRequest request) {
         Objects.requireNonNull(request, "request");
+        if (request.startsAt().toInstant().isBefore(clock.instant())) {
+            throw new IllegalArgumentException("Booking start must not be in the past.");
+        }
         var customer = customerRepository.findById(request.customerId())
                 .orElseThrow(() -> new IllegalArgumentException("Select a registered customer."));
         Classroom classroom = classroomRepository.findById(request.classroomId())

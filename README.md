@@ -9,6 +9,8 @@ Both front ends share the same application services, domain model, and JDBC repo
 
 Booking creation validates the selected customer and room, checks room requirements and availability, and persists the booking together with its booking user. PostgreSQL constraints provide a final safeguard against overlapping bookings.
 
+New bookings must start at or after the server's current time. Both the console and REST API reject past start times, including earlier times today; comparisons use instants so timezone offsets cannot bypass validation. The API returns `400` with `Booking start must not be in the past.`
+
 ## Requirements and design
 
 - [Project scenario and functional requirements](PROJECT_SCENARIO.md)

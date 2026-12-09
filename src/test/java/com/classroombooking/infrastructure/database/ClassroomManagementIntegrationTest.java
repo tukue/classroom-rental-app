@@ -1,5 +1,9 @@
 package com.classroombooking.infrastructure.database;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
 import com.classroombooking.application.classroom.ClassroomService;
 import com.classroombooking.application.booking.BookingService;
 import com.classroombooking.application.customer.CustomerService;
@@ -166,7 +170,8 @@ class ClassroomManagementIntegrationTest {
         var searchService = new RoomSearchService(rooms, new JdbcBookingAvailabilityRepository(database));
         var search = new RoomSearchController(searchService, requirements);
         var bookingService = new BookingService(new JdbcBookingRepository(database),
-                new JdbcBookingUserRepository(database), rooms, new JdbcCustomerRepository(database));
+                new JdbcBookingUserRepository(database), rooms, new JdbcCustomerRepository(database),
+                    Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC));
         var bookings = new BookingController(bookingService, requirements);
         new ConsoleMenu(classrooms, customers, search, bookings, view).run();
         return output.toString(StandardCharsets.UTF_8);

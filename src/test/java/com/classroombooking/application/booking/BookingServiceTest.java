@@ -14,6 +14,9 @@ import com.classroombooking.domain.repository.ClassroomRepository;
 import com.classroombooking.domain.repository.CustomerRepository;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +28,40 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class BookingServiceTest {
+    @Test
+    void rejectsPastStartsWithoutPersistingBookingOrUser() {
+        Fixture fixture = new Fixture(true);
+        var now = time("09:00Z");
+        var service = new BookingService(fixture.bookings, fixture.bookingUsers, fixture.classrooms,
+                fixture.customers, Clock.fixed(now.toInstant(), ZoneOffset.UTC));
+
+        for (var start : List.of(now.minusDays(1), now.minusMinutes(1), now.minusNanos(1),
+                OffsetDateTime.parse("2026-12-03T09:30+01:00"))) {
+            var request = new BookingRequest(fixture.customer.id(), "Operator", "operator@example.test",
+                    fixture.room.id(), start, now.plusHours(1),
+                    new RoomRequirements(20, Set.of(fixture.projector), true), null);
+            var error = assertThrows(IllegalArgumentException.class, () -> service.createBooking(request));
+            assertEquals("Booking start must not be in the past.", error.getMessage());
+        }
+        assertEquals(0, fixture.bookings.findAll().size());
+        assertEquals(0, fixture.bookingUsers.findAll().size());
+    }
+
+    @Test
+    void acceptsStartAtCurrentInstantRegardlessOfOffsetAndFutureStart() {
+        Fixture fixture = new Fixture(true);
+        var service = new BookingService(fixture.bookings, fixture.bookingUsers, fixture.classrooms,
+                fixture.customers, Clock.fixed(time("09:00Z").toInstant(), ZoneOffset.UTC));
+        var request = new BookingRequest(fixture.customer.id(), "Operator", "operator@example.test",
+                fixture.room.id(), OffsetDateTime.parse("2026-12-03T10:00+01:00"), time("10:00Z"),
+                new RoomRequirements(20, Set.of(fixture.projector), true), null);
+
+        service.createBooking(request);
+        service.createBooking(fixture.request("10:00Z", "11:00Z", null));
+
+        assertEquals(2, fixture.bookings.findAll().size());
+    }
+
     @Test
     void createsBookingLinkedToCustomerBookingUserAndRoom() {
         Fixture fixture = new Fixture(true);
@@ -92,7 +129,8 @@ class BookingServiceTest {
                     Set.of(projector), accessible);
             customers.save(customer);
             classrooms.save(room);
-            service = new BookingService(bookings, bookingUsers, classrooms, customers);
+            service = new BookingService(bookings, bookingUsers, classrooms, customers,
+                    Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC));
         }
 
         private BookingRequest request(String startsAt, String endsAt, String comments) {
