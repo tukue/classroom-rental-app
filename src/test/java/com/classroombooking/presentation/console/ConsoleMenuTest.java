@@ -30,6 +30,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -867,7 +870,8 @@ class ConsoleMenuTest {
                 new ClassroomService(classroomRepository, equipmentRepository));
         InMemoryBookingUserRepository bookingUsers = new InMemoryBookingUserRepository();
         BookingService bookingService = new BookingService(new InMemoryBookingRepository(bookingUsers, savedBookings),
-                bookingUsers, classroomRepository, customerRepository);
+                bookingUsers, classroomRepository, customerRepository,
+                    Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC));
         BookingController bookingController = new BookingController(bookingService,
                 new RoomRequirementsFactory(equipmentRepository));
         return new ConsoleMenu(classroomController,

@@ -118,12 +118,17 @@ public class WebBeans {
     }
 
     @Bean
+    Clock bookingClock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
     BookingService bookingService(JdbcBookingRepository bookingRepository,
                                  JdbcBookingUserRepository bookingUserRepository,
                                  JdbcClassroomRepository classroomRepository,
-                                 JdbcCustomerRepository customerRepository) {
+                                 JdbcCustomerRepository customerRepository, Clock bookingClock) {
         return new BookingService(bookingRepository, bookingUserRepository,
-                classroomRepository, customerRepository);
+                classroomRepository, customerRepository, bookingClock);
     }
 
     @Bean

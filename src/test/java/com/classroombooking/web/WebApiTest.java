@@ -1,5 +1,9 @@
 package com.classroombooking.web;
 
+import org.junit.jupiter.api.BeforeEach;
+import java.time.Instant;
+import java.time.Clock;
+
 import com.classroombooking.domain.model.Booking;
 import com.classroombooking.application.classroom.ClassroomNotFoundException;
 import com.classroombooking.application.classroom.ClassroomInUseException;
@@ -54,6 +58,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class WebApiTest {
+    @Test
+    void rejectsPastBookingBeforeAccessingCustomerOrBookingRepositories() throws Exception {
+        when(equipmentRepository.findAll()).thenReturn(List.of(PROJECTOR));
+        var body = new ObjectMapper().readTree(bookingJson(UUID.randomUUID(), UUID.randomUUID()));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) body)
+                .put("startsAt", "2026-11-30T23:59:59Z")
+                .put("endsAt", "2026-12-01T01:00:00Z");
+
+        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Booking start must not be in the past."));
+        verifyNoInteractions(customerRepository, classroomRepository, bookingRepository, bookingUserRepository);
+    }
+
+    @MockitoBean
+    private Clock bookingClock;
+
+    @BeforeEach
+    void freezeBookingClock() {
+        when(bookingClock.instant())
+                .thenReturn(Instant.parse("2026-12-01T00:00:00Z"));
+    }
+
 
     private static final Equipment PROJECTOR = new Equipment(
             UUID.fromString("00000000-0000-0000-0000-000000000001"), "PROJECTOR");
