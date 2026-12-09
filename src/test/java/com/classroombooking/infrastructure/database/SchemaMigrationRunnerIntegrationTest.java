@@ -75,11 +75,12 @@ class SchemaMigrationRunnerIntegrationTest {
             }
             try (Connection connection = schemaConnections(schema).openConnection();
                  var statement = connection.prepareStatement(
-                         "SELECT customer_id FROM customers WHERE email = ?")) {
+                         "SELECT customer_id, customer_number FROM customers WHERE email = ?")) {
                 statement.setString(1, email);
                 try (var result = statement.executeQuery()) {
                     assertTrue(result.next());
                     assertEquals(customerId, result.getObject(1, UUID.class));
+                    assertEquals(1L, result.getLong("customer_number"));
                 }
             }
         } finally {
@@ -117,7 +118,7 @@ class SchemaMigrationRunnerIntegrationTest {
                         + "description TEXT NOT NULL, checksum CHAR(64) NOT NULL, "
                         + "applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
                 statement.execute("INSERT INTO schema_migrations (version, description, checksum) "
-                        + "VALUES (2, 'future', repeat('0', 64))");
+                        + "VALUES (99, 'future', repeat('0', 64))");
             }
 
             SQLException error = assertThrows(SQLException.class,

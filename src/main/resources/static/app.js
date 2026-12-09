@@ -88,7 +88,7 @@ async function loadCustomers() {
   const version = ++customerListVersion;
   $('c-list').innerHTML = tableMessage(4, 'Loading customers…');
   try {
-    const rows = numberDirectory(await api('/api/customers'));
+    const rows = numberCustomers(await api('/api/customers'));
     if (version !== customerListVersion) return;
     $('c-list').innerHTML = rows.length
       ? rows.map(c => `<tr><td>${c.displayNumber}</td><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td><span class="badge">${esc(c.type)}</span></td></tr>`).join('')
@@ -325,7 +325,7 @@ async function loadBookingCustomers(preferredCustomer) {
   try {
     const customers = await api('/api/customers');
     if (version !== customerVersion) return;
-    bookingCustomers = numberDirectory(customers);
+    bookingCustomers = numberCustomers(customers);
     $('b-customer').innerHTML = customers.length
       ? bookingCustomers.map(c => `<option value="${esc(c.id)}">${esc(numberedLabel(c))} (${esc(c.email)})</option>`).join('')
       : '<option value="">No customers — register one in Customers first</option>';
@@ -390,7 +390,7 @@ async function scopeChanged() {
   try {
     const [classrooms, customers] = await Promise.all([api('/api/classrooms'), api('/api/customers')]);
     if (version !== scheduleVersion) return;
-    scheduleLookups = {classrooms: numberDirectory(classrooms), customers: numberDirectory(customers)};
+    scheduleLookups = {classrooms: numberDirectory(classrooms), customers: numberCustomers(customers)};
     if (scope !== 'all') {
       const options = scope === 'classroom' ? scheduleLookups.classrooms : scheduleLookups.customers;
       const previous = $('sc-id').value;
@@ -445,6 +445,11 @@ async function loadSchedule() {
 function numberDirectory(entries) {
   return [...entries].sort((a, b) => a.name.localeCompare(b.name, 'sv-SE', {numeric:true})
     || a.id.localeCompare(b.id)).map((entry, index) => ({...entry, displayNumber: index + 1}));
+}
+// Customer numbers come from PostgreSQL and never depend on list position or name.
+function numberCustomers(entries) {
+  return entries.map(entry => ({...entry, displayNumber: entry.customerNumber}))
+    .sort((a, b) => a.displayNumber - b.displayNumber);
 }
 function numberedLabel(entry, fallback = 'Unavailable') {
   return entry ? `${entry.displayNumber ?? '—'} — ${entry.name}` : fallback;

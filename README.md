@@ -55,6 +55,12 @@ OOP abstractions, immutable domain records, repository interfaces, exception-bas
 
 Booking cancellation, rescheduling, recurrence, authentication, customer editing/deletion through the console, and equipment-catalog editing are not implemented console features. They are outside the supplied functional requirements and should only be added if the scope changes. Customer update/delete persistence methods already exist.
 
+## Customer numbers
+
+Customers have a permanent, database-assigned `customerNumber`, displayed consistently in the customer list, booking form, confirmation, and schedules. New registrations receive the next sequence value; adding, renaming, or deleting a customer never renumbers another customer. UUIDs remain the identifiers used for relationships and API requests.
+
+Migration V2 assigns existing customers numbers once in database name/UUID order without changing their details or booking links. Earlier display numbers were temporary alphabetical positions, so legacy labels may change once during this upgrade. Sequence values are unique and are not reused; failed registrations and deletions can leave gaps.
+
 ## Technology
 
 - Java 25 and Maven

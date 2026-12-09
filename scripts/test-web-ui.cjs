@@ -161,6 +161,20 @@ async function run() {
   await until(async () => await evaluate(() => document.querySelector('#search').classList.contains('active')
     && document.querySelector('#b-customer').selectedOptions[0]?.textContent.includes('Bob')), 'return from customer registration');
   assert.match(await text('#b-room'), /21 — Training Room 21/);
+  // A new name sorting before Alice must not take over her permanent number.
+  await click('#b-register');
+  await fill('#c-name', 'Aaron');
+  await fill('#c-email', 'aaron@example.test');
+  await click('#c-submit');
+  await until(async () => await evaluate(() => document.querySelector('#search').classList.contains('active')
+    && document.querySelector('#b-customer').selectedOptions[0]?.textContent.includes('Aaron')), 'new customer after Alice');
+  await nav('customers');
+  await waitText('#c-list', 'aaron@example.test');
+  const aliceNumber = await evaluate(() => [...document.querySelectorAll('#c-list tr')]
+    .find(row => row.textContent.includes('alice@example.test')).querySelector('td').textContent);
+  assert.equal(aliceNumber, '1');
+  await nav('search');
+  console.log('PASS new alphabetically earlier customer preserves Alice number in the directory and booking');
   await evaluate(() => {
     const select = document.querySelector('#b-customer');
     select.value = [...select.options].find(option => option.textContent.includes('alice@example.test')).value;
