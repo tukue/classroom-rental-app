@@ -294,7 +294,7 @@ set -a && source .env && set +a
 mvn -Ddb.integration=true clean verify
 ```
 
-The Maven build enforces a minimum of 90% line coverage during `verify`. JaCoCo writes its report to `target/site/jacoco/index.html`. Integration tests exercise console customer registration, room search, and booking creation against PostgreSQL, and check repeatable schema initialization, seeded classroom/equipment relationships, email uniqueness, and booking-overlap constraints.
+The Maven build enforces a minimum of 92% line coverage during `verify`. JaCoCo writes its report to `target/site/jacoco/index.html`. Run `bash scripts/verify-db.sh` to measure coverage from a clean build with the isolated PostgreSQL integration suite. Integration tests exercise console customer registration, room search, and booking creation against PostgreSQL, and check repeatable schema initialization, seeded classroom/equipment relationships, email uniqueness, and booking-overlap constraints.
 
 ## UML class diagram
 
