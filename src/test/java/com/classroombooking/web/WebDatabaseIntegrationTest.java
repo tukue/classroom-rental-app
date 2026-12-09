@@ -45,6 +45,7 @@ class WebDatabaseIntegrationTest {
 
     @BeforeEach
     void freezeBookingClock() {
+        when(bookingClock.getZone()).thenReturn(java.time.ZoneId.of("Europe/Stockholm"));
         when(bookingClock.instant())
                 .thenReturn(Instant.parse("2026-12-01T00:00:00Z"));
     }
