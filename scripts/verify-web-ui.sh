@@ -5,16 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 command -v docker >/dev/null
 command -v mvn >/dev/null
 command -v node >/dev/null
-# Prefer the Playwright binary installed by CI over system browser wrappers.
-if [[ -z "${WEB_BROWSER_BIN:-}" ]]; then
-    for candidate in \
-        "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell \
-        "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-linux/headless_shell \
-        "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome \
-        "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux/chrome; do
-        if [[ -x "$candidate" ]]; then WEB_BROWSER_BIN="$candidate"; break; fi
-    done
-fi
+# CI supplies the exact browser path from its pinned Playwright installation.
 if [[ -z "${WEB_BROWSER_BIN:-}" ]]; then
     for candidate in chromium chromium-browser google-chrome; do
         if command -v "$candidate" >/dev/null; then
