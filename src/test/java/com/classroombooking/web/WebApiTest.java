@@ -79,6 +79,7 @@ class WebApiTest {
 
     @BeforeEach
     void freezeBookingClock() {
+        when(bookingClock.getZone()).thenReturn(java.time.ZoneId.of("Europe/Stockholm"));
         when(bookingClock.instant())
                 .thenReturn(Instant.parse("2026-12-01T00:00:00Z"));
     }
@@ -368,6 +369,20 @@ class WebApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error")
                         .value("The selected classroom does not meet the requirements."));
+    }
+
+    @Test
+    void upcomingScheduleUsesTheInjectedStockholmClock() throws Exception {
+        var start = OffsetDateTime.parse("2026-12-01T00:00Z");
+        var booking = new Booking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), start, start.plusHours(1), "At frozen cutoff");
+        when(bookingRepository.findAllUpcoming(any())).thenReturn(List.of(booking));
+
+        mockMvc.perform(get("/api/bookings/upcoming"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(booking.id().toString()));
+        org.mockito.Mockito.verify(bookingRepository).findAllUpcoming(
+                OffsetDateTime.parse("2026-12-01T01:00+01:00"));
     }
 
     @Test

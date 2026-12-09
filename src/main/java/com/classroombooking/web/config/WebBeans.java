@@ -133,7 +133,8 @@ public class WebBeans {
     }
 
     @Bean
-    BookingScheduleService bookingScheduleService(JdbcBookingRepository bookingRepository) {
-        return new BookingScheduleService(bookingRepository, Clock.system(ZoneId.of("Europe/Stockholm")));
+    BookingScheduleService bookingScheduleService(JdbcBookingRepository bookingRepository,
+                                                  Clock bookingClock) {
+        return new BookingScheduleService(bookingRepository, bookingClock);
     }
 }
