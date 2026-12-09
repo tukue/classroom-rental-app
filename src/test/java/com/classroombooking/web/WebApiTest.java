@@ -58,13 +58,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class WebApiTest {
-    @Test
-    void rejectsPastBookingBeforeAccessingCustomerOrBookingRepositories() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-11-30T23:59:59Z", "2026-12-07T12:00:00+01:00", "2026-12-08T13:00:00+01:00"})
+    void rejectsPastBookingBeforeAccessingCustomerOrBookingRepositories(String startsAt) throws Exception {
+        when(bookingClock.instant()).thenReturn(Instant.parse("2026-12-09T10:00:00Z"));
         when(equipmentRepository.findAll()).thenReturn(List.of(PROJECTOR));
         var body = new ObjectMapper().readTree(bookingJson(UUID.randomUUID(), UUID.randomUUID()));
         ((com.fasterxml.jackson.databind.node.ObjectNode) body)
-                .put("startsAt", "2026-11-30T23:59:59Z")
-                .put("endsAt", "2026-12-01T01:00:00Z");
+                .put("startsAt", startsAt)
+                .put("endsAt", "2026-12-08T13:30:00+01:00");
 
         mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
                 .andExpect(status().isBadRequest())
