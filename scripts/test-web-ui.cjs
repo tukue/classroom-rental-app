@@ -1,7 +1,7 @@
 // Real Chromium smoke test. Run through verify-web-ui.sh against isolated PostgreSQL.
 const assert = require('node:assert/strict');
 const {spawn} = require('node:child_process');
-const {mkdtempSync, rmSync, writeFileSync} = require('node:fs');
+const {mkdtempSync, readFileSync, rmSync, writeFileSync} = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -12,8 +12,8 @@ if (!base || !['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) {
 const executable = process.env.WEB_BROWSER_BIN;
 if (!executable) throw new Error('Set WEB_BROWSER_BIN to a Chromium executable.');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function until(check, label) {
-  const deadline = Date.now() + 15000;
+async function until(check, label, timeout = 15000) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     if (await check()) return;
     await delay(80);
@@ -21,7 +21,7 @@ async function until(check, label) {
   throw new Error('Timed out: ' + label);
 }
 const profile = mkdtempSync(path.join(os.tmpdir(), 'classroom-ui-browser-'));
-const chrome = spawn(executable, ['--headless', '--no-sandbox', '--disable-gpu',
+const chrome = spawn(executable, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], {stdio:['ignore','ignore','pipe']});
 let endpoint, browserLog = '', socket, startupFailure;
 chrome.on('error', error => { startupFailure = error; });
@@ -32,7 +32,24 @@ chrome.stderr.on('data', data => {
 });
 const errors = [];
 async function run() {
-  await until(() => { if (startupFailure) throw startupFailure; return endpoint; }, 'Chromium debugger startup');
+  try {
+    await until(() => {
+      if (startupFailure) throw startupFailure;
+      if (!endpoint) {
+        try {
+          const [port, browserPath] = readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').trim().split('\n');
+          if (/^\d+$/.test(port) && browserPath?.startsWith('/devtools/browser/')) {
+            endpoint = `ws://127.0.0.1:${port}${browserPath}`;
+          }
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      return endpoint;
+    }, 'Chromium debugger startup', 30000);
+  } catch (error) {
+    throw new Error(`${error.message}\nBrowser: ${executable}\nChromium output:\n${browserLog || '(no stderr output)'}`);
+  }
   socket = new WebSocket(endpoint);
   await new Promise((resolve, reject) => {
     socket.addEventListener('open', resolve, {once:true});
