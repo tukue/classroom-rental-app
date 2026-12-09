@@ -94,6 +94,7 @@ class WebDatabaseIntegrationTest {
         String suffix = testSuffix;
         String email = learnerEmail(suffix);
         Map<String, Object> customer = createCustomer(email);
+        assertTrue(((Number) customer.get("customerNumber")).longValue() > 0);
         Map<String, Object> room = createClassroom(tutoringRoomName(suffix), 2);
         String customerId = customer.get("id").toString();
         String roomId = room.get("id").toString();

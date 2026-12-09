@@ -128,14 +128,16 @@ class WebApiTest {
     @Test
     void listsCustomers() throws Exception {
         when(customerRepository.findAll()).thenReturn(List.of(
-                new CompanyCustomer(UUID.randomUUID(), "Acme Ltd", "acme@example.test"),
-                new IndividualCustomer(UUID.randomUUID(), "Alice", "alice@example.test")));
+                new CompanyCustomer(UUID.randomUUID(), "Acme Ltd", "acme@example.test", 6),
+                new IndividualCustomer(UUID.randomUUID(), "Alice", "alice@example.test", 7)));
 
         mockMvc.perform(get("/api/customers"))
                 .andExpect(status().isOk())
-                .andExpect(hasFields("/0", "id", "type", "name", "email"))
+                .andExpect(hasFields("/0", "id", "type", "name", "email", "customerNumber"))
                 .andExpect(jsonPath("$[0].id").isString())
                 .andExpect(jsonPath("$[0].name").value("Acme Ltd"))
+                .andExpect(jsonPath("$[0].customerNumber").value(6))
+                .andExpect(jsonPath("$[1].customerNumber").value(7))
                 .andExpect(jsonPath("$[0].type").value("COMPANY"))
                 .andExpect(jsonPath("$[1].type").value("INDIVIDUAL"));
     }
@@ -148,7 +150,7 @@ class WebApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"COMPANY\",\"name\":\"Acme\",\"email\":\"a@example.test\"}"))
                 .andExpect(status().isCreated())
-                .andExpect(hasFields("", "id", "type", "name", "email"))
+                .andExpect(hasFields("", "id", "type", "name", "email", "customerNumber"))
                 .andExpect(jsonPath("$.type").value("COMPANY"))
                 .andExpect(jsonPath("$.name").value("Acme"));
     }
