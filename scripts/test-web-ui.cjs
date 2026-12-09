@@ -13,8 +13,8 @@ const executable = process.env.WEB_BROWSER_BIN;
 if (!executable) throw new Error('Set WEB_BROWSER_BIN to a Chromium executable.');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check, label, timeout = 15000) {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
+  const timeoutAt = Date.now() + timeout;
+  while (Date.now() < timeoutAt) {
     if (await check()) return;
     await delay(80);
   }
