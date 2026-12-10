@@ -19,7 +19,8 @@ public final class SchemaMigrationRunner {
     private static final int BASELINE_VERSION = 1;
     private static final List<Migration> MIGRATIONS = List.of(
             new Migration(1, "Create classroom booking schema", "/db/migrations/V1__initial_schema.sql"),
-            new Migration(2, "Assign permanent customer numbers", "/db/migrations/V2__permanent_customer_numbers.sql"));
+            new Migration(2, "Assign permanent customer numbers", "/db/migrations/V2__permanent_customer_numbers.sql"),
+            new Migration(3, "Add staff accounts", "/db/migrations/V3__staff_accounts.sql"));
 
     private final ConnectionFactory connectionFactory;
 

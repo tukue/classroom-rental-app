@@ -37,6 +37,13 @@ class SchemaMigrationRunnerIntegrationTest {
                 assertEquals(1, result.getInt(1));
             }
             assertEquals(1, tableCount(schema, "bookings"));
+            assertEquals(1, tableCount(schema, "staff_accounts"));
+            try (Connection connection = schemaConnections(schema).openConnection();
+                 var statement = connection.createStatement();
+                 var result = statement.executeQuery("SELECT count(*) FROM schema_migrations WHERE version = 3")) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1));
+            }
         } finally {
             dropSchema(schema);
         }
@@ -144,6 +151,75 @@ class SchemaMigrationRunnerIntegrationTest {
             SQLException error = assertThrows(SQLException.class, runner::migrate);
 
             assertTrue(error.getMessage().contains("has changed"));
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
+    @Test
+    void provisionsFirstAdminOnceAndLoadsStaffAccounts() throws Exception {
+        String schema = createSchema();
+        try {
+            new SchemaMigrationRunner(schemaConnections(schema)).migrate();
+            javax.sql.DataSource source = org.mockito.Mockito.mock(javax.sql.DataSource.class);
+            org.mockito.Mockito.when(source.getConnection())
+                    .thenAnswer(invocation -> schemaConnections(schema).openConnection());
+            var encoder = org.springframework.security.crypto.factory.PasswordEncoderFactories
+                    .createDelegatingPasswordEncoder();
+            var accounts = new com.classroombooking.web.security.AccountStore(source, encoder);
+            var bootstrap = new com.classroombooking.web.security.AdminBootstrap(accounts, source,
+                    " Admin@Example.test ", "original administrator password");
+            bootstrap.run(null);
+            new com.classroombooking.web.security.AdminBootstrap(accounts, source,
+                    "admin@example.test", "replacement administrator password").run(null);
+            var admin = accounts.loadUserByUsername("ADMIN@example.test");
+            assertTrue(admin.isEnabled());
+            assertTrue(encoder.matches("original administrator password", admin.getPassword()));
+            assertTrue(admin.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
+            accounts.create("staff@example.test", "a separate staff password", "STAFF");
+            assertTrue(accounts.loadUserByUsername("staff@example.test").getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_STAFF")));
+            assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                    () -> accounts.create("STAFF@example.test", "another staff password", "ADMIN"));
+            assertThrows(org.springframework.security.core.userdetails.UsernameNotFoundException.class,
+                    () -> accounts.loadUserByUsername("unknown@example.test"));
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
+    @Test
+    void upgradesCustomerNumberSchemaWithoutChangingCustomerNumbers() throws Exception {
+        String schema = createSchema();
+        UUID customerId = UUID.randomUUID();
+        try {
+            var runner = new SchemaMigrationRunner(schemaConnections(schema));
+            runner.migrate();
+            // Recreate the deployed V2 state: customer numbers exist; accounts do not yet exist.
+            try (Connection connection = schemaConnections(schema).openConnection();
+                 Statement statement = connection.createStatement()) {
+                statement.execute("DROP TABLE staff_accounts");
+                statement.execute("DELETE FROM schema_migrations WHERE version = 3");
+            }
+            try (Connection connection = schemaConnections(schema).openConnection();
+                 var statement = connection.prepareStatement(
+                         "INSERT INTO customers (customer_id, customer_type, display_name, email, customer_number) "
+                                 + "VALUES (?, 'INDIVIDUAL', 'Upgrade Customer', 'upgrade@example.test', 42)")) {
+                statement.setObject(1, customerId);
+                statement.executeUpdate();
+            }
+            runner.migrate();
+            runner.migrate();
+            assertEquals(1, tableCount(schema, "staff_accounts"));
+            try (Connection connection = schemaConnections(schema).openConnection();
+                 var statement = connection.prepareStatement(
+                         "SELECT customer_number FROM customers WHERE customer_id = ?")) {
+                statement.setObject(1, customerId);
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(42, result.getLong(1));
+                }
+            }
         } finally {
             dropSchema(schema);
         }

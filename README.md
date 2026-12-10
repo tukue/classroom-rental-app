@@ -218,6 +218,27 @@ Missing classroom updates/deletions return JSON `404`; deleting a classroom with
 
 The web layer reuses the existing services and JDBC repositories; `WebBeans` wires them as Spring beans, and `ApiExceptionAdvice` maps `IllegalArgumentException`/`EquipmentNotRegisteredException` to `400` and `BookingDuplicateException` to `409`. Authentication is not part of this layer yet.
 
+## Staff account foundation (first security increment)
+
+See [Authentication and authorization requirements](docs/auth-requirements.md) for the access policy, acceptance criteria, and gradual delivery sequence.
+
+Staff login accounts are stored separately from customers and booking contacts. Migration V3
+adds `staff_accounts` with normalized, unique email addresses, encoded passwords, a `STAFF`
+or `ADMIN` role, enabled status, and creation time. Existing records are preserved.
+
+To provision the first administrator, supply `BOOTSTRAP_ADMIN_EMAIL` and
+`BOOTSTRAP_ADMIN_PASSWORD` in the process environment before starting the web application.
+The password must contain at least 15 Unicode code points and at most 72 UTF-8 bytes. Set both variables or neither;
+incomplete bootstrap settings fail before accessing the database. No default
+credentials are provided. Provisioning only runs while the account table is empty, uses a
+transaction and database lock, and never resets an existing account. Remove both variables
+after the first successful startup. Do not commit credentials.
+
+This increment provides account storage and provisioning only. **It does not protect the
+existing API or introduce a login screen.** Session login and endpoint permissions are the
+next increment; keep this application restricted to trusted local access until those are added.
+The console remains a privileged local tool.
+
 ## Console features
 
 Use the menu to:
