@@ -57,7 +57,11 @@ jobs:
         run: node scripts/test-web-booking.cjs
 
       - name: Install Chromium for browser smoke tests
-        run: npx --yes playwright@1.58.0 install --with-deps chromium
+        run: |
+          browser_tools_dir="$RUNNER_TEMP/classroom-browser"
+          npm install --prefix "$browser_tools_dir" --no-save --package-lock=false playwright@1.58.0
+          node "$browser_tools_dir/node_modules/playwright/cli.js" install --with-deps chromium
+          node -e 'const {chromium} = require(process.argv[1]); console.log("WEB_BROWSER_BIN=" + chromium.executablePath());' "$browser_tools_dir/node_modules/playwright" >> "$GITHUB_ENV"
 
       - name: Run isolated browser workflow
         run: bash scripts/verify-web-ui.sh

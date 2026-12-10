@@ -27,6 +27,7 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.ZoneId;
 import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -88,7 +89,7 @@ public final class Main {
                 new JdbcBookingUserRepository(databaseManager), classroomRepository, customerRepository);
         BookingController bookingController = new BookingController(bookingService, requirementsFactory);
         BookingScheduleController bookingSchedule = new BookingScheduleController(
-                new BookingScheduleService(bookingRepository, Clock.systemUTC()));
+                new BookingScheduleService(bookingRepository, Clock.system(ZoneId.of("Europe/Stockholm"))));
         ConsoleMenu menu = new ConsoleMenu(new ClassroomController(classroomService),
                 new CustomerController(customerService), roomSearchController, bookingController,
                 bookingSchedule, new ConsoleView(input, output));

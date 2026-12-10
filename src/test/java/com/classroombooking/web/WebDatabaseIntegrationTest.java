@@ -45,6 +45,7 @@ class WebDatabaseIntegrationTest {
 
     @BeforeEach
     void freezeBookingClock() {
+        when(bookingClock.getZone()).thenReturn(java.time.ZoneId.of("Europe/Stockholm"));
         when(bookingClock.instant())
                 .thenReturn(Instant.parse("2026-12-01T00:00:00Z"));
     }
@@ -94,6 +95,7 @@ class WebDatabaseIntegrationTest {
         String suffix = testSuffix;
         String email = learnerEmail(suffix);
         Map<String, Object> customer = createCustomer(email);
+        assertTrue(((Number) customer.get("customerNumber")).longValue() > 0);
         Map<String, Object> room = createClassroom(tutoringRoomName(suffix), 2);
         String customerId = customer.get("id").toString();
         String roomId = room.get("id").toString();

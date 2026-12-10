@@ -58,13 +58,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class WebApiTest {
-    @Test
-    void rejectsPastBookingBeforeAccessingCustomerOrBookingRepositories() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-11-30T23:59:59Z", "2026-12-07T12:00:00+01:00", "2026-12-08T13:00:00+01:00"})
+    void rejectsPastBookingBeforeAccessingCustomerOrBookingRepositories(String startsAt) throws Exception {
+        when(bookingClock.instant()).thenReturn(Instant.parse("2026-12-09T10:00:00Z"));
         when(equipmentRepository.findAll()).thenReturn(List.of(PROJECTOR));
         var body = new ObjectMapper().readTree(bookingJson(UUID.randomUUID(), UUID.randomUUID()));
         ((com.fasterxml.jackson.databind.node.ObjectNode) body)
-                .put("startsAt", "2026-11-30T23:59:59Z")
-                .put("endsAt", "2026-12-01T01:00:00Z");
+                .put("startsAt", startsAt)
+                .put("endsAt", "2026-12-08T13:30:00+01:00");
 
         mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
                 .andExpect(status().isBadRequest())
@@ -77,6 +79,7 @@ class WebApiTest {
 
     @BeforeEach
     void freezeBookingClock() {
+        when(bookingClock.getZone()).thenReturn(java.time.ZoneId.of("Europe/Stockholm"));
         when(bookingClock.instant())
                 .thenReturn(Instant.parse("2026-12-01T00:00:00Z"));
     }
@@ -128,14 +131,16 @@ class WebApiTest {
     @Test
     void listsCustomers() throws Exception {
         when(customerRepository.findAll()).thenReturn(List.of(
-                new CompanyCustomer(UUID.randomUUID(), "Acme Ltd", "acme@example.test"),
-                new IndividualCustomer(UUID.randomUUID(), "Alice", "alice@example.test")));
+                new CompanyCustomer(UUID.randomUUID(), "Acme Ltd", "acme@example.test", 6),
+                new IndividualCustomer(UUID.randomUUID(), "Alice", "alice@example.test", 7)));
 
         mockMvc.perform(get("/api/customers"))
                 .andExpect(status().isOk())
-                .andExpect(hasFields("/0", "id", "type", "name", "email"))
+                .andExpect(hasFields("/0", "id", "type", "name", "email", "customerNumber"))
                 .andExpect(jsonPath("$[0].id").isString())
                 .andExpect(jsonPath("$[0].name").value("Acme Ltd"))
+                .andExpect(jsonPath("$[0].customerNumber").value(6))
+                .andExpect(jsonPath("$[1].customerNumber").value(7))
                 .andExpect(jsonPath("$[0].type").value("COMPANY"))
                 .andExpect(jsonPath("$[1].type").value("INDIVIDUAL"));
     }
@@ -148,7 +153,7 @@ class WebApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"COMPANY\",\"name\":\"Acme\",\"email\":\"a@example.test\"}"))
                 .andExpect(status().isCreated())
-                .andExpect(hasFields("", "id", "type", "name", "email"))
+                .andExpect(hasFields("", "id", "type", "name", "email", "customerNumber"))
                 .andExpect(jsonPath("$.type").value("COMPANY"))
                 .andExpect(jsonPath("$.name").value("Acme"));
     }
@@ -366,6 +371,20 @@ class WebApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error")
                         .value("The selected classroom does not meet the requirements."));
+    }
+
+    @Test
+    void upcomingScheduleUsesTheInjectedStockholmClock() throws Exception {
+        var start = OffsetDateTime.parse("2026-12-01T00:00Z");
+        var booking = new Booking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), start, start.plusHours(1), "At frozen cutoff");
+        when(bookingRepository.findAllUpcoming(any())).thenReturn(List.of(booking));
+
+        mockMvc.perform(get("/api/bookings/upcoming"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(booking.id().toString()));
+        org.mockito.Mockito.verify(bookingRepository).findAllUpcoming(
+                OffsetDateTime.parse("2026-12-01T01:00+01:00"));
     }
 
     @Test

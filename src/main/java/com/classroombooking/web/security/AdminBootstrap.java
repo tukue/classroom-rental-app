@@ -29,6 +29,10 @@ public class AdminBootstrap implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments arguments) {
         if (username.isBlank() && password.isEmpty()) return;
+        if (username.isBlank() || password.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD, or neither.");
+        }
         new TransactionTemplate(new DataSourceTransactionManager(dataSource)).executeWithoutResult(status -> {
             JdbcTemplate jdbc = new JdbcTemplate(dataSource);
             jdbc.execute("SELECT pg_advisory_xact_lock(743219582)");

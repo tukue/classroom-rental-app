@@ -5,6 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 command -v docker >/dev/null
 command -v mvn >/dev/null
 command -v node >/dev/null
+# CI supplies the exact browser path from its pinned Playwright installation.
 if [[ -z "${WEB_BROWSER_BIN:-}" ]]; then
     for candidate in chromium chromium-browser google-chrome; do
         if command -v "$candidate" >/dev/null; then
@@ -13,13 +14,9 @@ if [[ -z "${WEB_BROWSER_BIN:-}" ]]; then
         fi
     done
 fi
-if [[ -z "${WEB_BROWSER_BIN:-}" ]]; then
-    for candidate in "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell; do
-        if [[ -x "$candidate" ]]; then WEB_BROWSER_BIN="$candidate"; break; fi
-    done
-fi
 : "${WEB_BROWSER_BIN:?Set WEB_BROWSER_BIN to a Chromium executable}"
 export WEB_BROWSER_BIN
+printf 'Browser executable: %s\n' "$WEB_BROWSER_BIN"
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export POSTGRES_DB=classroom_booking_test POSTGRES_USER=classroom_test POSTGRES_HOST=127.0.0.1
@@ -41,7 +38,7 @@ mvn --batch-mode --no-transfer-progress -DskipTests package > "$run_dir/build.lo
 java -jar target/classroom-booking-system-1.0.0-SNAPSHOT-web.jar --server.port=0 --server.address=127.0.0.1 --spring.config.import= --app.database.seed-demo=true > "$run_dir/app.log" 2>&1 &
 app_pid=$!
 for ((attempt=0; attempt<120; attempt++)); do
-    if rg -q 'Tomcat started on port [0-9]+' "$run_dir/app.log"; then break; fi
+    if grep -Eq 'Tomcat started on port [0-9]+' "$run_dir/app.log"; then break; fi
     if ! kill -0 "$app_pid" 2>/dev/null; then cat "$run_dir/app.log"; exit 1; fi
     sleep 1
 done

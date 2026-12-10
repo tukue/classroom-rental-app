@@ -35,7 +35,7 @@ class AccountStoreTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"short", "密密密密密密密密密密密密密密密密密密密密密密密密密"})
+    @ValueSource(strings = {"short", "😀😀😀😀😀😀😀😀", "密密密密密密密密密密密密密密密密密密密密密密密密密"})
     void rejectsUnsafePasswordBeforeDatabaseAccess(String password) {
         assertThrows(IllegalArgumentException.class,
                 () -> accounts.create("alice@example.test", password, "STAFF"));
@@ -55,6 +55,20 @@ class AccountStoreTest {
     void rejectsUnknownRole() {
         assertThrows(IllegalArgumentException.class,
                 () -> accounts.create("alice@example.test", "a sufficiently long password", "OWNER"));
+        verifyNoInteractions(dataSource);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(value = {
+            "admin@example.test|''",
+            "''|a sufficiently long password",
+            "'   '|a sufficiently long password"
+    }, delimiter = '|')
+    void bootstrapRejectsIncompleteSettingsBeforeDatabaseAccess(String email, String password) {
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> new AdminBootstrap(accounts, dataSource, email, password).run(null));
+        assertEquals("Set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD, or neither.",
+                error.getMessage());
         verifyNoInteractions(dataSource);
     }
 

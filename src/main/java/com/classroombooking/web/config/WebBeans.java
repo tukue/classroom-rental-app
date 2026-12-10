@@ -18,6 +18,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.ZoneId;
 import javax.sql.DataSource;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -119,7 +120,7 @@ public class WebBeans {
 
     @Bean
     Clock bookingClock() {
-        return Clock.systemUTC();
+        return Clock.system(ZoneId.of("Europe/Stockholm"));
     }
 
     @Bean
@@ -132,7 +133,8 @@ public class WebBeans {
     }
 
     @Bean
-    BookingScheduleService bookingScheduleService(JdbcBookingRepository bookingRepository) {
-        return new BookingScheduleService(bookingRepository, Clock.systemUTC());
+    BookingScheduleService bookingScheduleService(JdbcBookingRepository bookingRepository,
+                                                  Clock bookingClock) {
+        return new BookingScheduleService(bookingRepository, bookingClock);
     }
 }

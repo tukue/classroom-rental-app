@@ -41,7 +41,7 @@ public class AccountStore implements UserDetailsService {
             throw new IllegalArgumentException("A valid account email is required.");
         }
         // BCrypt has a 72-byte input limit; reject instead of silently truncating.
-        if (password == null || password.length() < 15
+        if (password == null || password.codePointCount(0, password.length()) < 15
                 || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw new IllegalArgumentException("Password must contain at least 15 characters and at most 72 UTF-8 bytes.");
         }

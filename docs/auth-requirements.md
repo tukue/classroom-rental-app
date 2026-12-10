@@ -14,11 +14,11 @@ Each increment must have focused acceptance tests before the next increment begi
 
 ## Current implementation
 
-- Migration V2 creates `staff_accounts` without modifying existing customer or booking data.
+- Migration V3 creates `staff_accounts` without modifying existing customer or booking data.
 - Accounts have a normalized unique email login, password hash, `STAFF` or `ADMIN` role,
   enabled status, and creation timestamp.
 - Passwords use Spring Security's delegating password encoder with BCrypt for new hashes.
-- Account creation requires at least 15 password characters and no more than 72 UTF-8 bytes.
+- Account creation requires at least 15 password Unicode code points and no more than 72 UTF-8 bytes.
 - Optional first-admin provisioning uses `BOOTSTRAP_ADMIN_EMAIL` and
   `BOOTSTRAP_ADMIN_PASSWORD`. It runs only when the account table is empty, uses a transaction
   and database lock, and never resets an existing account.
@@ -56,7 +56,7 @@ an explicit allowlist. Hiding a frontend control is not an authorization check.
 | AUTH-01 | Separate login identity from business records. | Registering a customer or creating a booking contact never creates an account or grants access. |
 | AUTH-02 | Normalize and uniquely identify account logins. | Trim surrounding whitespace, lowercase consistently, validate email format, and reject duplicate normalized emails. |
 | AUTH-03 | Store passwords securely. | Persist only encoded hashes; verify through Spring's password encoder; reject passwords outside the supported limits without truncation. Never return hashes in API responses. |
-| AUTH-04 | Provision the first administrator explicitly. | No default credentials; only an empty account table permits provisioning; concurrent startup creates at most one first admin; restart never changes an existing password or role. Remove bootstrap credentials after successful provisioning. |
+| AUTH-04 | Provision the first administrator explicitly. | No default credentials; only an empty account table permits provisioning; concurrent startup creates at most one first admin; restart never changes an existing password or role. Incomplete bootstrap settings fail before accessing the database. Remove bootstrap credentials after successful provisioning. |
 | AUTH-05 | Authenticate enabled accounts. | Valid credentials establish a session; invalid credentials and unknown accounts return the same generic failure; disabled accounts cannot log in. |
 | AUTH-06 | Expose the current authenticated identity. | Authenticated users can read their own login and roles; anonymous requests receive JSON `401`; responses contain no password or hash. |
 | AUTH-07 | End sessions on logout. | Logout requires POST and a valid CSRF token; the session is invalidated and cannot access protected resources afterward. |

@@ -14,11 +14,11 @@ public final class Responses {
     private Responses() {
     }
 
-    public record CustomerResponse(UUID id, String type, String name, String email) {
+    public record CustomerResponse(UUID id, String type, String name, String email, long customerNumber) {
         public static CustomerResponse from(Customer customer) {
             return new CustomerResponse(customer.id(),
                     customer instanceof CompanyCustomer ? "COMPANY" : "INDIVIDUAL",
-                    customer.name(), customer.email());
+                    customer.name(), customer.email(), customer.customerNumber());
         }
     }
 

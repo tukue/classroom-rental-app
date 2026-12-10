@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const script = readFileSync(path.join(__dirname, '../src/main/resources/static/app.js'), 'utf8');
 const room = {id: 'room-1', name: 'Room A', seatingCapacity: 20, accessible: true, equipment: []};
-const alice = {id: 'alice-1', name: 'Alice', email: 'alice@example.test'};
+const alice = {id: 'alice-1', name: 'Alice', email: 'alice@example.test', customerNumber: 1};
 
 function setup({customers = [alice], booking, search, onRequest} = {}) {
   const elements = new Map();
@@ -307,4 +307,24 @@ test('repeated classroom save clicks post only once while pending', async () => 
   finish({ok:true,status:201,json:async () => room});
   await first;
   assert.equal(app.element('r-submit').disabled, false);
+});
+
+
+test('new customers keep existing permanent numbers in the directory, booking and schedule', async () => {
+  const customers = [{...alice, customerNumber: 6}];
+  const app = setup({customers});
+  await app.context.loadCustomers();
+  assert.match(app.element('c-list').innerHTML, /<td>6<\/td><td>Alice<\/td>/);
+  customers.push({id:'aaron-2', name:'Aaron', email:'aaron@example.test', customerNumber:7});
+  await app.context.loadCustomers();
+  assert.match(app.element('c-list').innerHTML, /<td>6<\/td><td>Alice<\/td>/);
+  assert.match(app.element('c-list').innerHTML, /<td>7<\/td><td>Aaron<\/td>/);
+  await selectRoom(app);
+  assert.match(app.element('b-customer').innerHTML, /6 — Alice/);
+  assert.match(app.element('b-customer').innerHTML, /7 — Aaron/);
+  await app.context.createBooking();
+  assert.match(app.element('booking-confirmation').textContent, /Customer nr: 6 — Alice/);
+  await app.context.scopeChanged();
+  await app.context.loadSchedule();
+  assert.match(app.element('sc-list').innerHTML, /6 — Alice/);
 });

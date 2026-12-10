@@ -9,7 +9,7 @@ Both front ends share the same application services, domain model, and JDBC repo
 
 Booking creation validates the selected customer and room, checks room requirements and availability, and persists the booking together with its booking user. PostgreSQL constraints provide a final safeguard against overlapping bookings.
 
-New bookings must start at or after the server's current time. Both the console and REST API reject past start times, including earlier times today; comparisons use instants so timezone offsets cannot bypass validation. The API returns `400` with `Booking start must not be in the past.`
+The application uses a `Europe/Stockholm` clock with automatic daylight-saving changes. New bookings must start at or after the current time. Both the console and REST API reject past start times, including earlier times today; comparisons use instants so timezone offsets cannot bypass validation. The API returns `400` with `Booking start must not be in the past.`
 
 ## Requirements and design
 
@@ -54,6 +54,12 @@ The High and Medium course improvements are implemented: isolated database verif
 OOP abstractions, immutable domain records, repository interfaces, exception-based validation/persistence errors, and JDBC resource management are present. Git history contains focused feature commits and feature-branch merges into `main`, including customer registration, classroom management, room search, booking creation, and schedule views.
 
 Booking cancellation, rescheduling, recurrence, authentication, customer editing/deletion through the console, and equipment-catalog editing are not implemented console features. They are outside the supplied functional requirements and should only be added if the scope changes. Customer update/delete persistence methods already exist.
+
+## Customer numbers
+
+Customers have a permanent, database-assigned `customerNumber`, displayed consistently in the customer list, booking form, confirmation, and schedules. New registrations receive the next sequence value; adding, renaming, or deleting a customer never renumbers another customer. UUIDs remain the identifiers used for relationships and API requests.
+
+Migration V2 assigns existing customers numbers once in database name/UUID order without changing their details or booking links. Earlier display numbers were temporary alphabetical positions, so legacy labels may change once during this upgrade. Sequence values are unique and are not reused; failed registrations and deletions can leave gaps.
 
 ## Technology
 
@@ -216,13 +222,14 @@ The web layer reuses the existing services and JDBC repositories; `WebBeans` wir
 
 See [Authentication and authorization requirements](docs/auth-requirements.md) for the access policy, acceptance criteria, and gradual delivery sequence.
 
-Staff login accounts are stored separately from customers and booking contacts. Migration V2
+Staff login accounts are stored separately from customers and booking contacts. Migration V3
 adds `staff_accounts` with normalized, unique email addresses, encoded passwords, a `STAFF`
 or `ADMIN` role, enabled status, and creation time. Existing records are preserved.
 
 To provision the first administrator, supply `BOOTSTRAP_ADMIN_EMAIL` and
 `BOOTSTRAP_ADMIN_PASSWORD` in the process environment before starting the web application.
-The password must contain at least 15 characters and at most 72 UTF-8 bytes. No default
+The password must contain at least 15 Unicode code points and at most 72 UTF-8 bytes. Set both variables or neither;
+incomplete bootstrap settings fail before accessing the database. No default
 credentials are provided. Provisioning only runs while the account table is empty, uses a
 transaction and database lock, and never resets an existing account. Remove both variables
 after the first successful startup. Do not commit credentials.
