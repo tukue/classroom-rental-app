@@ -26,20 +26,23 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
     return elements.get(id);
   }
   const calls = [];
+  const redirects = [];
   const context = vm.createContext({URLSearchParams, console,
+    window: {location: {assign: url => redirects.push(url)}},
     document: {
       getElementById: element,
       querySelectorAll: () => [],
       querySelector: element
     },
-    fetch: async (url, options) => {
+    fetch: async (url, options = {}) => {
       calls.push({url, options});
       if (onRequest) {
         const response = await onRequest(url, options);
         if (response) return response;
       }
       let body;
-      if (url === '/api/customers') body = customers;
+      if (url === '/api/auth/csrf') body = {headerName:'X-CSRF-TOKEN', parameterName:'_csrf', token:'test-csrf'};
+      else if (url === '/api/customers') body = customers;
       else if (url === '/api/classrooms') body = [room];
       else if (url === '/api/equipment') body = [];
       else if (url.startsWith('/api/bookings/upcoming')) body = [{classroomId: room.id, customerId: alice.id, startsAt:'2027-03-10T09:00:00Z', endsAt:'2027-03-10T10:00:00Z', comments:''}];
@@ -60,7 +63,7 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
   element('s-end').value = '2027-03-10T10:00';
   element('b-name').value = 'Alice';
   element('b-email').value = alice.email;
-  return {context, element, calls};
+  return {context, element, calls, redirects};
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function selectRoom(app) {
@@ -88,6 +91,7 @@ test('booking posts Alice and searched criteria once, then keeps confirmation vi
   await selectRoom(app);
   const first = app.context.createBooking();
   await app.context.createBooking();
+  await tick();
   const posts = app.calls.filter(c => c.url === '/api/bookings');
   assert.equal(posts.length, 1);
   const payload = JSON.parse(posts[0].options.body);
@@ -185,6 +189,7 @@ test('repeated registration clicks post only once while pending', async () => {
   }});
   const first = app.context.registerCustomer();
   await app.context.registerCustomer();
+  await tick();
   assert.equal(app.calls.filter(c => c.options.method === 'POST').length, 1);
   finish({ok:true,status:201,json:async () => alice});
   await first;
@@ -303,8 +308,42 @@ test('repeated classroom save clicks post only once while pending', async () => 
   }});
   const first = app.context.createClassroom();
   await app.context.createClassroom();
+  await tick();
   assert.equal(app.calls.filter(c => c.options.method === 'POST').length, 1);
   finish({ok:true,status:201,json:async () => room});
   await first;
   assert.equal(app.element('r-submit').disabled, false);
 });
+
+
+test('writes send the server CSRF token while reads do not request one', async () => {
+  const app = setup();
+  await tick();
+  assert.equal(app.calls.some(c => c.url === '/api/auth/csrf'), false);
+  await app.context.api('/api/customers', {method:'POST', body:'{}'});
+  const write = app.calls.find(c => c.options.method === 'POST');
+  assert.equal(write.options.headers['X-CSRF-TOKEN'], 'test-csrf');
+});
+
+test('failed CSRF loading prevents a write and allows a later retry', async () => {
+  let fail = true;
+  const app = setup({onRequest: url => {
+    if (url === '/api/auth/csrf' && fail) return {ok:false, status:503};
+  }});
+  await assert.rejects(app.context.api('/api/customers', {method:'POST'}), /secure request/);
+  assert.equal(app.calls.some(c => c.options.method === 'POST'), false);
+  fail = false;
+  await app.context.api('/api/customers', {method:'POST'});
+  assert.equal(app.calls.filter(c => c.options.method === 'POST').length, 1);
+});
+
+for (const status of [401, 403]) {
+  test('expired session returns to login after HTTP ' + status, async () => {
+    const app = setup({onRequest: url => {
+      if (url === '/api/auth/me') return {ok:false, status:401};
+      if (url === '/api/expired') return {ok:false, status};
+    }});
+    await assert.rejects(app.context.api('/api/expired', {method:'POST'}), /session has ended/);
+    assert.deepEqual(app.redirects, ['/login']);
+  });
+}

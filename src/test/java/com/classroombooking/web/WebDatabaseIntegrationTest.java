@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import com.classroombooking.web.security.AccountStore;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Real HTTP-to-JDBC integration tests; run only against an isolated PostgreSQL database. */
 @EnabledIfSystemProperty(named = "db.integration", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "app.database.seed-demo=false")
+        properties = {"app.database.seed-demo=false", "server.servlet.session.cookie.secure=false"})
 class WebDatabaseIntegrationTest {
     @MockitoBean
     private Clock bookingClock;
@@ -57,8 +57,22 @@ class WebDatabaseIntegrationTest {
     @LocalServerPort
     private int port;
 
-    @Autowired
-    private TestRestTemplate http;
+    private RestTemplate http;
+    @Autowired private AccountStore accounts;
+    private String loginEmail;
+    private static final String LOGIN_PASSWORD = "isolated-test-password";
+
+    @BeforeEach
+    void login() {
+        loginEmail = "http-test-" + UUID.randomUUID() + "@example.test";
+        accounts.create(loginEmail, LOGIN_PASSWORD, "ADMIN");
+        http = SessionTestClient.login(url(""), loginEmail, LOGIN_PASSWORD);
+    }
+
+    @AfterEach
+    void removeAccount() {
+        if (loginEmail != null) jdbc.update("DELETE FROM staff_accounts WHERE username = ?", loginEmail);
+    }
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -133,11 +147,12 @@ class WebDatabaseIntegrationTest {
         // Start a fresh Spring Boot context against the same isolated database to check restart persistence.
         try (ConfigurableApplicationContext restarted = new SpringApplicationBuilder(
                 ClassroomBookingWebApplication.class)
-                .run("--server.port=0", "--spring.config.import=", "--app.database.seed-demo=false")) {
+                .run("--server.port=0", "--spring.config.import=", "--app.database.seed-demo=false", "--server.servlet.session.cookie.secure=false")) {
             String localServerPort = restarted.getEnvironment().getProperty("local.server.port");
             assertNotNull(localServerPort, "Restarted application must publish its bound HTTP port");
             int restartedPort = Integer.parseInt(localServerPort);
-            RestTemplate restartedHttp = new RestTemplate();
+            RestTemplate restartedHttp = SessionTestClient.login(
+                    "http://127.0.0.1:" + restartedPort, loginEmail, LOGIN_PASSWORD);
             ResponseEntity<List<Map<String, Object>>> persisted = restartedHttp.exchange(
                     "http://127.0.0.1:" + restartedPort + "/api/customers",
                     HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);

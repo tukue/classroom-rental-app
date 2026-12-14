@@ -24,8 +24,42 @@ function show(id, text, ok) {
 }
 function hide(id) { $(id).className = 'msg'; }
 
+let csrfPromise;
+async function csrfToken() {
+  if (!csrfPromise) {
+    csrfPromise = fetch('/api/auth/csrf').then(response => {
+      if (!response.ok) throw new Error('Could not prepare a secure request. Reload and try again.');
+      return response.json();
+    }).catch(error => { csrfPromise = null; throw error; });
+  }
+  return csrfPromise;
+}
+
+async function logout() {
+  try {
+    const csrf = await csrfToken();
+    const form = $('logout-form');
+    const input = $('logout-csrf');
+    input.name = csrf.parameterName;
+    input.value = csrf.token;
+    form.submit();
+  } catch (error) { show('session-msg', error.message); }
+}
+
 async function api(url, options = {}) {
-  const res = await fetch(url, { headers: {'Content-Type':'application/json'}, ...options });
+  const headers = {'Content-Type':'application/json', ...options.headers};
+  if (!['GET', 'HEAD', 'OPTIONS'].includes((options.method || 'GET').toUpperCase())) {
+    const csrf = await csrfToken();
+    headers[csrf.headerName] = csrf.token;
+  }
+  const res = await fetch(url, {...options, headers});
+  // An expired session can fail CSRF validation before authentication is checked.
+  const expired = res.status === 401 || (res.status === 403
+    && (await fetch('/api/auth/me')).status === 401);
+  if (expired) {
+    window.location.assign('/login');
+    throw new Error('Your session has ended. Please sign in again.');
+  }
   if (!res.ok) {
     let msg = res.statusText;
     try { const body = await res.json(); if (body.error) msg = body.error; } catch (_) {}

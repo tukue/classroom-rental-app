@@ -90,7 +90,18 @@ async function run() {
     await command('Input.dispatchKeyEvent', {type:'keyUp', key, code, windowsVirtualKeyCode, modifiers});
   }
   await command('Page.navigate', {url:base});
+  await until(() => evaluate(() => location.pathname === '/login'), 'redirect to login');
+  await until(() => evaluate(() => !!document.querySelector('#username')), 'built-in login form');
+  await fill('#username', process.env.BOOTSTRAP_ADMIN_EMAIL);
+  await fill('#password', 'incorrect-password');
+  await click('button[type="submit"]');
+  await until(() => evaluate(() => location.search === '?error'), 'generic failed login');
+  await fill('#username', process.env.BOOTSTRAP_ADMIN_EMAIL);
+  await fill('#password', process.env.BOOTSTRAP_ADMIN_PASSWORD);
+  await click('button[type="submit"]');
   await waitText('#c-list', 'No customers');
+  assert.equal(await evaluate(async () => (await fetch('/api/auth/me')).status), 200);
+  console.log('PASS built-in login page, failed login, successful login, and current user');
   // Use native keyboard events for navigation and form submission, not DOM clicks alone.
   await evaluate(() => document.querySelector('nav button[data-tab="customers"]').focus());
   await press('Tab', 'Tab', 9);
@@ -176,7 +187,8 @@ async function run() {
     const room = rooms.find(r => r.name === 'Training Room 21');
     const body = {customerId:customers[0].id, classroomId:room.id, bookingUserName:'Alex',
       bookingUserEmail:'alex@example.test', startsAt:'2027-03-10T08:00:00Z', endsAt:'2027-03-10T09:00:00Z'};
-    const response = await fetch('/api/bookings', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const csrf = await fetch('/api/auth/csrf').then(r => r.json());
+    const response = await fetch('/api/bookings', {method:'POST', headers:{'Content-Type':'application/json', [csrf.headerName]:csrf.token}, body:JSON.stringify(body)});
     if (response.status !== 201) throw new Error('Conflict fixture failed');
     return (await response.json()).id;
   });
@@ -250,6 +262,12 @@ async function run() {
     const shot = await command('Page.captureScreenshot', {format:'png'});
     writeFileSync(process.env.WEB_SMOKE_SCREENSHOT, Buffer.from(shot.data, 'base64'));
   }
+  await click('#logout-form button');
+  await until(() => evaluate(() => location.pathname === '/login'), 'logout returns to login');
+  assert.equal(await evaluate(async () => (await fetch('/api/auth/me')).status), 401);
+  await command('Page.navigate', {url:base});
+  await until(() => evaluate(() => location.pathname === '/login'), 'logged-out app is protected');
+  console.log('PASS logout revokes session and protects the app');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   socket?.close();

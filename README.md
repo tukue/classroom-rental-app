@@ -210,9 +210,9 @@ For booking creation, omitted or zero `minCapacity` defaults to 1; negative valu
 
 Missing classroom updates/deletions return JSON `404`; deleting a classroom with bookings returns JSON `409`. Successful update/delete status codes remain `200` and `204`. API response records preserve the existing field names, timestamp strings, and empty-string representation of omitted comments.
 
-The web layer reuses the existing services and JDBC repositories; `WebBeans` wires them as Spring beans, and `ApiExceptionAdvice` maps `IllegalArgumentException`/`EquipmentNotRegisteredException` to `400` and `BookingDuplicateException` to `409`. Authentication is not part of this layer yet.
+The web layer reuses the existing services and JDBC repositories; `WebBeans` wires them as Spring beans, and `ApiExceptionAdvice` maps `IllegalArgumentException`/`EquipmentNotRegisteredException` to `400` and `BookingDuplicateException` to `409`. The web layer requires session authentication; see the login setup below.
 
-## Staff account foundation (first security increment)
+## Staff login (basic session authentication)
 
 See [Authentication and authorization requirements](docs/auth-requirements.md) for the access policy, acceptance criteria, and gradual delivery sequence.
 
@@ -227,10 +227,25 @@ credentials are provided. Provisioning only runs while the account table is empt
 transaction and database lock, and never resets an existing account. Remove both variables
 after the first successful startup. Do not commit credentials.
 
-This increment provides account storage and provisioning only. **It does not protect the
-existing API or introduce a login screen.** Session login and endpoint permissions are the
-next increment; keep this application restricted to trusted local access until those are added.
-The console remains a privileged local tool.
+Open `/login` and sign in with the provisioned account email and password. Spring Security
+serves the login page, rotates the session ID after login, and requires authentication for the
+application and APIs. API requests without a session return JSON `401`; browser navigation
+redirects to login. Use the **Log out** button to invalidate the session.
+
+Cookies default to `HttpOnly`, `SameSite=Lax`, and `Secure`. For local HTTP only, explicitly set
+`SESSION_COOKIE_SECURE=false` in `.env` or the process environment before startup. For example:
+`SESSION_COOKIE_SECURE=false bash scripts/run-web-neon.sh`. Keep secure cookies enabled with
+production HTTPS. `SESSION_TIMEOUT` configures the idle timeout (default `30m`).
+
+`GET /api/auth/me` returns only the current username and roles. Public `GET /api/auth/csrf`
+returns the CSRF header name, parameter name, and token for the current session. Login, logout,
+and business writes require CSRF; the frontend sends the token automatically and obtains a
+fresh token after login. Logout uses `POST /logout`. Sessions are held in memory and lost on restart.
+
+This increment authenticates all accounts equally: **STAFF and ADMIN currently have the same
+access to existing application operations**. Role-specific permissions, account management,
+booking attribution, and throttling remain later increments. Keep access restricted to trusted
+users until those controls are complete. The console remains a privileged local tool.
 
 ## Console features
 

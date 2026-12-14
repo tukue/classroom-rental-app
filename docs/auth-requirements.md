@@ -1,6 +1,6 @@
 # Authentication and authorization requirements
 
-Status: account foundation implemented; login and access enforcement pending.
+Status: account foundation and basic session authentication implemented; role-specific authorization pending.
 
 ## Purpose and scope
 
@@ -22,10 +22,16 @@ Each increment must have focused acceptance tests before the next increment begi
 - Optional first-admin provisioning uses `BOOTSTRAP_ADMIN_EMAIL` and
   `BOOTSTRAP_ADMIN_PASSWORD`. It runs only when the account table is empty, uses a transaction
   and database lock, and never resets an existing account.
-- There are no default credentials, login endpoints, login screen, or enforced API permissions.
+- Spring Security provides the built-in `/login` page, server-side sessions, and CSRF-protected `POST /logout`.
+- `GET /api/auth/me` returns the authenticated username and roles; `GET /api/auth/csrf` provides a session CSRF token.
+- Application pages and APIs require login. API failures return JSON `401`/`403`; browser navigation redirects to login.
+- The frontend includes CSRF tokens on writes and returns to login when a session is lost.
+- Cookies default to HttpOnly, Secure, and SameSite=Lax, with a configurable 30-minute idle timeout.
+  Local HTTP requires the explicit `SESSION_COOKIE_SECURE=false` override.
+- There are no default credentials. STAFF and ADMIN currently share access to existing operations;
+  the permission matrix below is the target for the next increment.
 
-The account foundation alone does not secure the application. Restrict access to trusted
-local use until authentication and authorization are implemented.
+Restrict access to trusted users until role-specific authorization and login abuse controls are implemented.
 
 ## Roles and permissions
 
@@ -87,7 +93,7 @@ of a role, database column, or configuration setting.
 | Increment | Feature | Status | Acceptance gate |
 | --- | --- | --- | --- |
 | 1 | Account storage and first-admin provisioning | Implemented | Password validation/hash tests and isolated PostgreSQL provisioning/migration tests pass. |
-| 2 | Session login, current-account endpoint, logout, and minimal login screen | Planned | Successful/failed login, disabled account, session rotation, CSRF, logout, and expiry tests pass. |
+| 2 | Session login, current-account endpoint, logout, and minimal login screen | Basic implementation verified; browser environment check blocked | Successful/failed login, disabled account, session rotation, CSRF, logout, and expiry tests pass. |
 | 3 | Endpoint authorization and role-aware controls | Planned | Permission matrix is tested through the real security filter chain, including denied writes and unknown routes. |
 | 4 | Authenticated booking attribution | Planned | Spoofed account fields cannot override the operator; actor and booking are saved atomically; existing booking contacts and historical records remain intact. |
 | 5 | Administrator account management and session revocation | Planned | Staff cannot manage accounts; role/disable/password changes revoke sessions; last-admin protection is tested. |
@@ -114,3 +120,16 @@ Customer self-service, public account registration, company membership, password
 MFA, SSO, JWT access tokens, and audit history are separate features. Customer access would
 require a new ownership/membership policy and authorization tests across all customer data.
 Review administrator MFA and the password recovery process before production release.
+
+## Basic session increment verification
+
+- Isolated PostgreSQL `bash scripts/verify-db.sh`: 241 tests run, 0 failures, 0 errors,
+  1 intentionally skipped connection test; Maven verify passed with 93.58% line coverage.
+- `node scripts/test-web-booking.cjs`: 25 checks passed, including CSRF forwarding,
+  token-fetch failure recovery, and return to login on lost sessions.
+- Real security-filter tests cover successful and failed login, disabled/unknown accounts,
+  session ID rotation, safe identity responses, CSRF rejection, and logout invalidation.
+- Real HTTP/database tests log in through Spring Security and retain concurrency/restart checks.
+- Chromium walkthrough could not start because this environment lacks `libnspr4.so` and `libnss3.so`.
+  The updated browser runner uses isolated bootstrap credentials and verifies login/logout.
+- Role-based authorization, account administration, booking attribution, and throttling remain separate work.

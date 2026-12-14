@@ -1,0 +1,39 @@
+package com.classroombooking.web.security;
+
+import jakarta.servlet.DispatcherType;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+
+/** Basic session authentication; role-specific permissions are a separate increment. */
+@Configuration(proxyBeanMethods = false)
+public class WebSecurityConfig {
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        return http
+                .authorizeHttpRequests(access -> access
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+                        .anyRequest().authenticated())
+                .formLogin(login -> login
+                        .defaultSuccessUrl("/", true)
+                        .failureHandler((request, response, failure) -> response.sendRedirect("/login?error"))
+                        .permitAll())
+                .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
+                .exceptionHandling(errors -> errors
+                        .defaultAuthenticationEntryPointFor((request, response, failure) -> {
+                            response.setStatus(401);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"error\":\"Authentication required.\"}");
+                        }, PathPatternRequestMatcher.withDefaults().matcher("/api/**"))
+                        .accessDeniedHandler((request, response, failure) -> {
+                            response.setStatus(403);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"error\":\"Access denied.\"}");
+                        }))
+                .build();
+    }
+}

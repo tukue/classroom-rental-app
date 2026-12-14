@@ -20,6 +20,11 @@ if [[ -z "${WEB_BROWSER_BIN:-}" ]]; then
 fi
 : "${WEB_BROWSER_BIN:?Set WEB_BROWSER_BIN to a Chromium executable}"
 export WEB_BROWSER_BIN
+# Ephemeral credentials exist only in this isolated test process/database.
+export BOOTSTRAP_ADMIN_EMAIL=browser-admin@example.test
+export BOOTSTRAP_ADMIN_PASSWORD
+BOOTSTRAP_ADMIN_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+export SESSION_COOKIE_SECURE=false
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 export POSTGRES_DB=classroom_booking_test POSTGRES_USER=classroom_test POSTGRES_HOST=127.0.0.1

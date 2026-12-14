@@ -56,7 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Web-layer tests with mocked JDBC repositories; no database required. */
 @SpringBootTest
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(addFilters = false)
 class WebApiTest {
     @Test
     void rejectsPastBookingBeforeAccessingCustomerOrBookingRepositories() throws Exception {
