@@ -26,7 +26,7 @@ Each increment must have focused acceptance tests before the next increment begi
 - `GET /api/auth/me` returns the authenticated username and roles; `GET /api/auth/csrf` provides a session CSRF token.
 - Application pages and APIs require login. API failures return JSON `401`/`403`; browser navigation redirects to login.
 - The frontend includes CSRF tokens on writes and returns to login when a session is lost.
-- Cookies default to HttpOnly, Secure, and SameSite=Lax, with a configurable 30-minute idle timeout.
+- Cookies use HttpOnly and Secure, with a configurable SameSite policy and session idle timeout.
   Local HTTP requires the explicit `SESSION_COOKIE_SECURE=false` override.
 - There are no default credentials. STAFF and ADMIN currently share access to existing operations;
   the permission matrix below is the target for the next increment.
@@ -77,7 +77,7 @@ an explicit allowlist. Hiding a frontend control is not an authorization check.
 | ID | Requirement | Acceptance criteria |
 | --- | --- | --- |
 | SEC-01 | Use server-side sessions. | Keep session identifiers in cookies; do not store authentication credentials or tokens in browser local storage. Rotate the session identifier after login. |
-| SEC-02 | Configure session lifetime and cookies. | Use a configurable idle timeout, initially 30 minutes. Production cookies use `HttpOnly`, `Secure`, and `SameSite=Lax`; any local HTTP override is explicit. |
+| SEC-02 | Configure session lifetime and cookies. | Use a configurable idle timeout, initially 30 minutes. Production cookies use `HttpOnly`, `Secure`, and a configured SameSite policy; any local HTTP override is explicit. |
 | SEC-03 | Keep CSRF protection enabled. | Login, logout, and state-changing requests reject missing/invalid tokens. The frontend obtains fresh tokens after login/logout and sends them with writes. GET requests do not change business data. |
 | SEC-04 | Keep frontend and API on the same origin. | Do not enable broad credentialed cross-origin access. Any future cross-origin client requires an explicit origin policy. |
 | SEC-05 | Return consistent access failures. | Protected API requests without a valid session return JSON `401`; authenticated users without permission receive JSON `403`. CSRF failures may return JSON `403` before authentication checks. Page navigation may redirect to login. |

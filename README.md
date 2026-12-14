@@ -239,12 +239,12 @@ serves the login page, rotates the session ID after login, and requires authenti
 application and APIs. API requests without a session return JSON `401`; browser navigation
 redirects to login. Use the **Log out** button to invalidate the session.
 
-Cookies default to `HttpOnly`, `SameSite=Lax`, and `Secure`. For local HTTP only, explicitly set
+Session cookies use `HttpOnly` and `Secure`, with a configurable SameSite policy. For local HTTP only, explicitly set
 `SESSION_COOKIE_SECURE=false` in `.env` or the process environment before startup. For example:
 `SESSION_COOKIE_SECURE=false bash scripts/run-web-neon.sh`. Keep secure cookies enabled with
 production HTTPS. `SESSION_TIMEOUT` configures the idle timeout (default `30m`).
-`SESSION_COOKIE_SAME_SITE` configures the cookie policy (`lax` by default; `strict` and `none`
-are supported). `none` requires secure cookies over HTTPS.
+`SESSION_COOKIE_SAME_SITE` configures the cookie policy (`lax`, `strict`, or `none`).
+`none` requires secure cookies over HTTPS.
 
 `GET /api/auth/me` returns only the current username and roles. Public `GET /api/auth/csrf`
 returns the CSRF header name, parameter name, and token for the current session. Login, logout,
