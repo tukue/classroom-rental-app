@@ -31,6 +31,7 @@ chrome.stderr.on('data', data => {
   endpoint ||= browserLog.match(/DevTools listening on (ws:\/\/\S+)/)?.[1];
 });
 const errors = [];
+const navigationTrace = [];
 async function run() {
   try {
     await until(() => {
@@ -60,6 +61,11 @@ async function run() {
   socket.addEventListener('message', ({data}) => {
     const message = JSON.parse(data);
     if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.text);
+    if (message.method === 'Network.requestWillBeSent' && message.params.type === 'Document') {
+      const target = new URL(message.params.request.url);
+      navigationTrace.push({method: message.params.request.method, path: target.pathname,
+        query: target.search, redirectedFromStatus: message.params.redirectResponse?.status});
+    }
     const request = pending.get(message.id);
     if (request) {
       pending.delete(message.id);
@@ -78,6 +84,7 @@ async function run() {
   const command = (method, params) => send(method, params, sessionId);
   await command('Runtime.enable');
   await command('Page.enable');
+  await command('Network.enable');
   await command('Emulation.setTimezoneOverride', {timezoneId:'America/Los_Angeles'});
   await command('Emulation.setDeviceMetricsOverride', {width:1280, height:900, deviceScaleFactor:1, mobile:false});
   async function evaluate(fn, ...args) {
@@ -107,7 +114,24 @@ async function run() {
     await command('Input.dispatchKeyEvent', {type:'keyUp', key, code, windowsVirtualKeyCode, modifiers});
   }
   await command('Page.navigate', {url:base});
+  await until(() => evaluate(() => location.pathname === '/login'), 'redirect to login');
+  await until(() => evaluate(() => document.readyState === 'complete' && !!document.querySelector('#username')), 'built-in login form');
+  await fill('#username', process.env.BOOTSTRAP_ADMIN_EMAIL);
+  await fill('#password', 'incorrect-password');
+  await click('button[type="submit"]');
+  try {
+    await until(() => evaluate(() => location.search === '?error' && document.readyState === 'complete'
+      && document.querySelector('.alert-danger')?.textContent.includes('Invalid credentials')), 'generic failed login');
+  } catch (error) {
+    const state = await evaluate(() => ({path: location.pathname, query: location.search}));
+    throw new Error(error.message + ': ' + JSON.stringify({state, navigationTrace}));
+  }
+  await fill('#username', process.env.BOOTSTRAP_ADMIN_EMAIL);
+  await fill('#password', process.env.BOOTSTRAP_ADMIN_PASSWORD);
+  await click('button[type="submit"]');
   await waitText('#c-list', 'No customers');
+  assert.equal(await evaluate(async () => (await fetch('/api/auth/me')).status), 200);
+  console.log('PASS built-in login page, failed login, successful login, and current user');
   // Use native keyboard events for navigation and form submission, not DOM clicks alone.
   await evaluate(() => document.querySelector('nav button[data-tab="customers"]').focus());
   await press('Tab', 'Tab', 9);
@@ -165,8 +189,8 @@ async function run() {
 
   await click('[aria-label="Book Training Room 21"]');
   await fill('#s-eq', 'WHITEBOARD');
-  await fill('#s-start', '2027-03-10T09:00');
-  await fill('#s-end', '2027-03-10T10:00');
+  await fill('#s-start', '2027-01-04T09:00');
+  await fill('#s-end', '2027-01-04T10:00');
   await click('#s-submit');
   await waitText('#s-list', 'Training Room 21');
   await click('#s-list button');
@@ -206,16 +230,17 @@ async function run() {
     const rooms = await fetch('/api/classrooms').then(r => r.json());
     const room = rooms.find(r => r.name === 'Training Room 21');
     const body = {customerId:customers[0].id, classroomId:room.id, bookingUserName:'Alex',
-      bookingUserEmail:'alex@example.test', startsAt:'2027-03-10T08:00:00Z', endsAt:'2027-03-10T09:00:00Z'};
-    const response = await fetch('/api/bookings', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      bookingUserEmail:'alex@example.test', startsAt:'2027-01-04T08:00:00Z', endsAt:'2027-01-04T09:00:00Z'};
+    const csrf = await fetch('/api/auth/csrf').then(r => r.json());
+    const response = await fetch('/api/bookings', {method:'POST', headers:{'Content-Type':'application/json', [csrf.headerName]:csrf.token}, body:JSON.stringify(body)});
     if (response.status !== 201) throw new Error('Conflict fixture failed');
     return (await response.json()).id;
   });
   await click('#b-submit');
   await waitText('#b-msg', 'already booked');
   assert.equal(await evaluate(() => document.querySelector('#b-name').value), 'Alice');
-  await fill('#s-start', '2027-03-10T10:00');
-  await fill('#s-end', '2027-03-10T11:00');
+  await fill('#s-start', '2027-01-04T10:00');
+  await fill('#s-end', '2027-01-04T11:00');
   await click('#s-submit');
   await waitText('#s-list', 'Training Room 21');
   await click('#s-list button');
@@ -225,7 +250,7 @@ async function run() {
   const confirmation = await text('#booking-confirmation');
   assert.match(confirmation, /Classroom nr: 21 — Training Room 21/);
   assert.match(confirmation, /Customer nr: 1 — Alice/);
-  assert.match(confirmation, /2027-03-10 10:00/);
+  assert.match(confirmation, /2027-01-04 10:00/);
   assert.doesNotMatch(confirmation, /[a-f0-9]{8}-[a-f0-9]{4}-/i);
   console.log('PASS search, conflict recovery, booking, classroom confirmation without UUIDs');
 
@@ -281,6 +306,12 @@ async function run() {
     const shot = await command('Page.captureScreenshot', {format:'png'});
     writeFileSync(process.env.WEB_SMOKE_SCREENSHOT, Buffer.from(shot.data, 'base64'));
   }
+  await click('#logout-form button');
+  await until(() => evaluate(() => location.pathname === '/login'), 'logout returns to login');
+  assert.equal(await evaluate(async () => (await fetch('/api/auth/me')).status), 401);
+  await command('Page.navigate', {url:base});
+  await until(() => evaluate(() => location.pathname === '/login'), 'logged-out app is protected');
+  console.log('PASS logout revokes session and protects the app');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   socket?.close();

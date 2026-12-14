@@ -56,7 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Web-layer tests with mocked JDBC repositories; no database required. */
 @SpringBootTest
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(addFilters = false)
 class WebApiTest {
     @ParameterizedTest
     @ValueSource(strings = {"2026-11-30T23:59:59Z", "2026-12-07T12:00:00+01:00", "2026-12-08T13:00:00+01:00"})
@@ -89,8 +89,8 @@ class WebApiTest {
             UUID.fromString("00000000-0000-0000-0000-000000000001"), "PROJECTOR");
     private static final Equipment WHITEBOARD = new Equipment(
             UUID.fromString("00000000-0000-0000-0000-000000000002"), "WHITEBOARD");
-    private static final OffsetDateTime START = OffsetDateTime.parse("2027-03-10T09:00:00Z");
-    private static final OffsetDateTime END = OffsetDateTime.parse("2027-03-10T11:00:00Z");
+    private static final OffsetDateTime START = OffsetDateTime.parse("2027-01-04T09:00:00Z");
+    private static final OffsetDateTime END = OffsetDateTime.parse("2027-01-04T11:00:00Z");
 
     @Autowired
     private MockMvc mockMvc;

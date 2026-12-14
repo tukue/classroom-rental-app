@@ -28,6 +28,7 @@ public class AdminBootstrap implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments arguments) {
+        // Bootstrap is optional only when both settings are absent; partial setup is an error.
         if (username.isBlank() && password.isEmpty()) return;
         if (username.isBlank() || password.isEmpty()) {
             throw new IllegalArgumentException(
