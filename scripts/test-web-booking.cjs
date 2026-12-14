@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const script = readFileSync(path.join(__dirname, '../src/main/resources/static/app.js'), 'utf8');
 const room = {id: 'room-1', name: 'Room A', seatingCapacity: 20, accessible: true, equipment: []};
-const alice = {id: 'alice-1', name: 'Alice', email: 'alice@example.test'};
+const alice = {id: 'alice-1', name: 'Alice', email: 'alice@example.test', customerNumber: 1};
 
 function setup({customers = [alice], booking, search, onRequest} = {}) {
   const elements = new Map();
@@ -26,27 +26,30 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
     return elements.get(id);
   }
   const calls = [];
+  const redirects = [];
   const context = vm.createContext({URLSearchParams, console,
+    window: {location: {assign: url => redirects.push(url)}},
     document: {
       getElementById: element,
       querySelectorAll: () => [],
       querySelector: element
     },
-    fetch: async (url, options) => {
+    fetch: async (url, options = {}) => {
       calls.push({url, options});
       if (onRequest) {
         const response = await onRequest(url, options);
         if (response) return response;
       }
       let body;
-      if (url === '/api/customers') body = customers;
+      if (url === '/api/auth/csrf') body = {headerName:'X-CSRF-TOKEN', parameterName:'_csrf', token:'test-csrf'};
+      else if (url === '/api/customers') body = customers;
       else if (url === '/api/classrooms') body = [room];
       else if (url === '/api/equipment') body = [];
-      else if (url.startsWith('/api/bookings/upcoming')) body = [{classroomId: room.id, customerId: alice.id, startsAt:'2027-03-10T09:00:00Z', endsAt:'2027-03-10T10:00:00Z', comments:''}];
+      else if (url.startsWith('/api/bookings/upcoming')) body = [{classroomId: room.id, customerId: alice.id, startsAt:'2027-01-04T09:00:00Z', endsAt:'2027-01-04T10:00:00Z', comments:''}];
       else if (url.startsWith('/api/rooms/search?')) body = search ? await search() : [room];
       else if (url === '/api/bookings') {
         if (booking) return booking(url, options);
-        body = {id: 'booking-123', startsAt: '2027-03-10T09:00:00Z', endsAt: '2027-03-10T10:00:00Z'};
+        body = {id: 'booking-123', startsAt: '2027-01-04T09:00:00Z', endsAt: '2027-01-04T10:00:00Z'};
       } else throw new Error('Unexpected request: ' + url);
       return {ok: true, status: 200, json: async () => body};
     }
@@ -56,11 +59,11 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
   element('c-type').value = 'INDIVIDUAL';
   element('s-cap').value = '10';
   element('s-acc').value = 'false';
-  element('s-start').value = '2027-03-10T09:00';
-  element('s-end').value = '2027-03-10T10:00';
+  element('s-start').value = '2027-01-04T09:00';
+  element('s-end').value = '2027-01-04T10:00';
   element('b-name').value = 'Alice';
   element('b-email').value = alice.email;
-  return {context, element, calls};
+  return {context, element, calls, redirects};
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function selectRoom(app) {
@@ -88,6 +91,7 @@ test('booking posts Alice and searched criteria once, then keeps confirmation vi
   await selectRoom(app);
   const first = app.context.createBooking();
   await app.context.createBooking();
+  await tick();
   const posts = app.calls.filter(c => c.url === '/api/bookings');
   assert.equal(posts.length, 1);
   const payload = JSON.parse(posts[0].options.body);
@@ -95,7 +99,7 @@ test('booking posts Alice and searched criteria once, then keeps confirmation vi
   assert.equal(payload.classroomId, room.id);
   assert.equal(payload.bookingUserEmail, alice.email);
   assert.equal(payload.minCapacity, 10);
-  assert.equal(payload.startsAt, '2027-03-10T08:00:00.000Z');
+  assert.equal(payload.startsAt, '2027-01-04T08:00:00.000Z');
   finish({ok: true, status: 201, json: async () => ({id: 'booking-123', startsAt: payload.startsAt, endsAt: payload.endsAt})});
   await first;
   assert.match(app.element('booking-confirmation').textContent, /Classroom nr: 1 — Room A/);
@@ -109,7 +113,7 @@ test('booking posts Alice and searched criteria once, then keeps confirmation vi
 test('changing search dates invalidates room selection before booking', async () => {
   const app = setup();
   await selectRoom(app);
-  app.element('s-start').value = '2027-03-11T09:00';
+  app.element('s-start').value = '2027-01-05T09:00';
   app.element('search-form').listeners.input();
   await app.context.createBooking();
   assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 0);
@@ -136,7 +140,7 @@ test('no registered customers prevents confirmation and explains registration', 
 
 test('end before start prevents availability request', async () => {
   const app = setup();
-  app.element('s-end').value = '2027-03-10T08:00';
+  app.element('s-end').value = '2027-01-04T08:00';
   await app.context.searchRooms();
   assert.equal(app.calls.filter(c => c.url.startsWith('/api/rooms/search?')).length, 0);
   assert.match(app.element('s-msg').textContent, /end time after/);
@@ -155,7 +159,7 @@ test('outdated search response cannot restore invalidated room choices', async (
 
 test('Stockholm conversion handles winter/summer and rejects skipped/repeated times', () => {
   const {context} = setup();
-  assert.equal(context.iso('2027-01-10T09:00'), '2027-01-10T08:00:00.000Z');
+  assert.equal(context.iso('2027-01-04T09:00'), '2027-01-04T08:00:00.000Z');
   assert.equal(context.iso('2027-07-10T09:00'), '2027-07-10T07:00:00.000Z');
   assert.throws(() => context.iso('2027-03-28T02:30'), /does not exist/);
   assert.throws(() => context.iso('2027-10-31T02:30'), /occurs twice/);
@@ -185,6 +189,7 @@ test('repeated registration clicks post only once while pending', async () => {
   }});
   const first = app.context.registerCustomer();
   await app.context.registerCustomer();
+  await tick();
   assert.equal(app.calls.filter(c => c.options.method === 'POST').length, 1);
   finish({ok:true,status:201,json:async () => alice});
   await first;
@@ -303,8 +308,61 @@ test('repeated classroom save clicks post only once while pending', async () => 
   }});
   const first = app.context.createClassroom();
   await app.context.createClassroom();
+  await tick();
   assert.equal(app.calls.filter(c => c.options.method === 'POST').length, 1);
   finish({ok:true,status:201,json:async () => room});
   await first;
   assert.equal(app.element('r-submit').disabled, false);
+});
+
+
+test('writes send the server CSRF token while reads do not request one', async () => {
+  const app = setup();
+  await tick();
+  assert.equal(app.calls.some(c => c.url === '/api/auth/csrf'), false);
+  await app.context.api('/api/customers', {method:'POST', body:'{}'});
+  const write = app.calls.find(c => c.options.method === 'POST');
+  assert.equal(write.options.headers['X-CSRF-TOKEN'], 'test-csrf');
+});
+
+test('failed CSRF loading prevents a write and allows a later retry', async () => {
+  let fail = true;
+  const app = setup({onRequest: url => {
+    if (url === '/api/auth/csrf' && fail) return {ok:false, status:503};
+  }});
+  await assert.rejects(app.context.api('/api/customers', {method:'POST'}), /secure request/);
+  assert.equal(app.calls.some(c => c.options.method === 'POST'), false);
+  fail = false;
+  await app.context.api('/api/customers', {method:'POST'});
+  assert.equal(app.calls.filter(c => c.options.method === 'POST').length, 1);
+});
+
+for (const status of [401, 403]) {
+  test('expired session returns to login after HTTP ' + status, async () => {
+    const app = setup({onRequest: url => {
+      if (url === '/api/auth/me') return {ok:false, status:401};
+      if (url === '/api/expired') return {ok:false, status};
+    }});
+    await assert.rejects(app.context.api('/api/expired', {method:'POST'}), /session has ended/);
+    assert.deepEqual(app.redirects, ['/login']);
+  });
+}
+
+test('new customers keep existing permanent numbers in the directory, booking and schedule', async () => {
+  const customers = [{...alice, customerNumber: 6}];
+  const app = setup({customers});
+  await app.context.loadCustomers();
+  assert.match(app.element('c-list').innerHTML, /<td>6<\/td><td>Alice<\/td>/);
+  customers.push({id:'aaron-2', name:'Aaron', email:'aaron@example.test', customerNumber:7});
+  await app.context.loadCustomers();
+  assert.match(app.element('c-list').innerHTML, /<td>6<\/td><td>Alice<\/td>/);
+  assert.match(app.element('c-list').innerHTML, /<td>7<\/td><td>Aaron<\/td>/);
+  await selectRoom(app);
+  assert.match(app.element('b-customer').innerHTML, /6 — Alice/);
+  assert.match(app.element('b-customer').innerHTML, /7 — Aaron/);
+  await app.context.createBooking();
+  assert.match(app.element('booking-confirmation').textContent, /Customer nr: 6 — Alice/);
+  await app.context.scopeChanged();
+  await app.context.loadSchedule();
+  assert.match(app.element('sc-list').innerHTML, /6 — Alice/);
 });

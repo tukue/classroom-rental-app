@@ -24,8 +24,42 @@ function show(id, text, ok) {
 }
 function hide(id) { $(id).className = 'msg'; }
 
+let csrfPromise;
+async function csrfToken() {
+  if (!csrfPromise) {
+    csrfPromise = fetch('/api/auth/csrf').then(response => {
+      if (!response.ok) throw new Error('Could not prepare a secure request. Reload and try again.');
+      return response.json();
+    }).catch(error => { csrfPromise = null; throw error; });
+  }
+  return csrfPromise;
+}
+
+async function logout() {
+  try {
+    const csrf = await csrfToken();
+    const form = $('logout-form');
+    const input = $('logout-csrf');
+    input.name = csrf.parameterName;
+    input.value = csrf.token;
+    form.submit();
+  } catch (error) { show('session-msg', error.message); }
+}
+
 async function api(url, options = {}) {
-  const res = await fetch(url, { headers: {'Content-Type':'application/json'}, ...options });
+  const headers = {'Content-Type':'application/json', ...options.headers};
+  if (!['GET', 'HEAD', 'OPTIONS'].includes((options.method || 'GET').toUpperCase())) {
+    const csrf = await csrfToken();
+    headers[csrf.headerName] = csrf.token;
+  }
+  const res = await fetch(url, {...options, headers});
+  // An expired session can fail CSRF validation before authentication is checked.
+  const expired = res.status === 401 || (res.status === 403
+    && (await fetch('/api/auth/me')).status === 401);
+  if (expired) {
+    window.location.assign('/login');
+    throw new Error('Your session has ended. Please sign in again.');
+  }
   if (!res.ok) {
     let msg = res.statusText;
     try { const body = await res.json(); if (body.error) msg = body.error; } catch (_) {}
@@ -88,7 +122,7 @@ async function loadCustomers() {
   const version = ++customerListVersion;
   $('c-list').innerHTML = tableMessage(4, 'Loading customers…');
   try {
-    const rows = numberDirectory(await api('/api/customers'));
+    const rows = numberCustomers(await api('/api/customers'));
     if (version !== customerListVersion) return;
     $('c-list').innerHTML = rows.length
       ? rows.map(c => `<tr><td>${c.displayNumber}</td><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td><span class="badge">${esc(c.type)}</span></td></tr>`).join('')
@@ -325,7 +359,7 @@ async function loadBookingCustomers(preferredCustomer) {
   try {
     const customers = await api('/api/customers');
     if (version !== customerVersion) return;
-    bookingCustomers = numberDirectory(customers);
+    bookingCustomers = numberCustomers(customers);
     $('b-customer').innerHTML = customers.length
       ? bookingCustomers.map(c => `<option value="${esc(c.id)}">${esc(numberedLabel(c))} (${esc(c.email)})</option>`).join('')
       : '<option value="">No customers — register one in Customers first</option>';
@@ -390,7 +424,7 @@ async function scopeChanged() {
   try {
     const [classrooms, customers] = await Promise.all([api('/api/classrooms'), api('/api/customers')]);
     if (version !== scheduleVersion) return;
-    scheduleLookups = {classrooms: numberDirectory(classrooms), customers: numberDirectory(customers)};
+    scheduleLookups = {classrooms: numberDirectory(classrooms), customers: numberCustomers(customers)};
     if (scope !== 'all') {
       const options = scope === 'classroom' ? scheduleLookups.classrooms : scheduleLookups.customers;
       const previous = $('sc-id').value;
@@ -445,6 +479,11 @@ async function loadSchedule() {
 function numberDirectory(entries) {
   return [...entries].sort((a, b) => a.name.localeCompare(b.name, 'sv-SE', {numeric:true})
     || a.id.localeCompare(b.id)).map((entry, index) => ({...entry, displayNumber: index + 1}));
+}
+// Customer numbers come from PostgreSQL and never depend on list position or name.
+function numberCustomers(entries) {
+  return entries.map(entry => ({...entry, displayNumber: entry.customerNumber}))
+    .sort((a, b) => a.displayNumber - b.displayNumber);
 }
 function numberedLabel(entry, fallback = 'Unavailable') {
   return entry ? `${entry.displayNumber ?? '—'} — ${entry.name}` : fallback;

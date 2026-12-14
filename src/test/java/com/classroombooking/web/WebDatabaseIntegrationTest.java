@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import com.classroombooking.web.security.AccountStore;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -38,13 +38,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Real HTTP-to-JDBC integration tests; run only against an isolated PostgreSQL database. */
 @EnabledIfSystemProperty(named = "db.integration", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "app.database.seed-demo=false")
+        properties = {"app.database.seed-demo=false", "server.servlet.session.cookie.secure=false"})
 class WebDatabaseIntegrationTest {
     @MockitoBean
     private Clock bookingClock;
 
     @BeforeEach
     void freezeBookingClock() {
+        when(bookingClock.getZone()).thenReturn(java.time.ZoneId.of("Europe/Stockholm"));
         when(bookingClock.instant())
                 .thenReturn(Instant.parse("2026-12-01T00:00:00Z"));
     }
@@ -57,8 +58,22 @@ class WebDatabaseIntegrationTest {
     @LocalServerPort
     private int port;
 
-    @Autowired
-    private TestRestTemplate http;
+    private RestTemplate http;
+    @Autowired private AccountStore accounts;
+    private String loginEmail;
+    private static final String LOGIN_PASSWORD = "isolated-test-password";
+
+    @BeforeEach
+    void login() {
+        loginEmail = "http-test-" + UUID.randomUUID() + "@example.test";
+        accounts.create(loginEmail, LOGIN_PASSWORD, "ADMIN");
+        http = SessionTestClient.login(url(""), loginEmail, LOGIN_PASSWORD);
+    }
+
+    @AfterEach
+    void removeAccount() {
+        if (loginEmail != null) jdbc.update("DELETE FROM staff_accounts WHERE username = ?", loginEmail);
+    }
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -94,18 +109,19 @@ class WebDatabaseIntegrationTest {
         String suffix = testSuffix;
         String email = learnerEmail(suffix);
         Map<String, Object> customer = createCustomer(email);
+        assertTrue(((Number) customer.get("customerNumber")).longValue() > 0);
         Map<String, Object> room = createClassroom(tutoringRoomName(suffix), 2);
         String customerId = customer.get("id").toString();
         String roomId = room.get("id").toString();
 
         ResponseEntity<List<Map<String, Object>>> search = http.exchange(
-                url("/api/rooms/search?minCapacity=1&startsAt=2026-12-15T10:00:00Z&endsAt=2026-12-15T11:00:00Z"),
+                url("/api/rooms/search?minCapacity=1&startsAt=2027-01-04T10:00:00Z&endsAt=2027-01-04T11:00:00Z"),
                 HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);
         assertEquals(200, search.getStatusCode().value());
         assertTrue(search.getBody().stream().anyMatch(found -> roomId.equals(found.get("id").toString())));
 
         Map<String, Object> booking = booking(customerId, roomId,
-                "2026-12-15T10:00:00Z", "2026-12-15T11:00:00Z", "contact-" + suffix + "@example.test");
+                "2027-01-04T10:00:00Z", "2027-01-04T11:00:00Z", "contact-" + suffix + "@example.test");
         ResponseEntity<Map<String, Object>> created = postMap("/api/bookings", booking);
         assertEquals(201, created.getStatusCode().value());
 
@@ -133,11 +149,12 @@ class WebDatabaseIntegrationTest {
         // Start a fresh Spring Boot context against the same isolated database to check restart persistence.
         try (ConfigurableApplicationContext restarted = new SpringApplicationBuilder(
                 ClassroomBookingWebApplication.class)
-                .run("--server.port=0", "--spring.config.import=", "--app.database.seed-demo=false")) {
+                .run("--server.port=0", "--spring.config.import=", "--app.database.seed-demo=false", "--server.servlet.session.cookie.secure=false")) {
             String localServerPort = restarted.getEnvironment().getProperty("local.server.port");
             assertNotNull(localServerPort, "Restarted application must publish its bound HTTP port");
             int restartedPort = Integer.parseInt(localServerPort);
-            RestTemplate restartedHttp = new RestTemplate();
+            RestTemplate restartedHttp = SessionTestClient.login(
+                    "http://127.0.0.1:" + restartedPort, loginEmail, LOGIN_PASSWORD);
             ResponseEntity<List<Map<String, Object>>> persisted = restartedHttp.exchange(
                     "http://127.0.0.1:" + restartedPort + "/api/customers",
                     HttpMethod.GET, HttpEntity.EMPTY, LIST_OF_MAPS);
@@ -166,9 +183,9 @@ class WebDatabaseIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<ResponseEntity<Map<String, Object>>> first = executor.submit(() -> concurrentPost(ready, start,
-                    booking(customerId, roomId, "2026-12-20T09:00:00Z", "2026-12-20T10:00:00Z", firstEmail)));
+                    booking(customerId, roomId, "2027-01-04T09:00:00Z", "2027-01-04T10:00:00Z", firstEmail)));
             Future<ResponseEntity<Map<String, Object>>> second = executor.submit(() -> concurrentPost(ready, start,
-                    booking(customerId, roomId, "2026-12-20T09:00:00Z", "2026-12-20T10:00:00Z", secondEmail)));
+                    booking(customerId, roomId, "2027-01-04T09:00:00Z", "2027-01-04T10:00:00Z", secondEmail)));
             assertTrue(ready.await(5, TimeUnit.SECONDS), "both HTTP requests should reach the start barrier");
             start.countDown();
             List<Integer> statuses = List.of(first.get(15, TimeUnit.SECONDS).getStatusCode().value(),
@@ -176,19 +193,19 @@ class WebDatabaseIntegrationTest {
             assertEquals(List.of(201, 409), statuses);
         }
 
-        assertEquals(1, countBookings(roomId, "2026-12-20T09:00:00Z", "2026-12-20T10:00:00Z"));
+        assertEquals(1, countBookings(roomId, "2027-01-04T09:00:00Z", "2027-01-04T10:00:00Z"));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM booking_users WHERE email IN (?, ?)",
                 Integer.class, firstEmail, secondEmail));
 
         ResponseEntity<Map<String, Object>> adjacentFirst = postMap("/api/bookings",
-                booking(customerId, roomId, "2026-12-20T10:00:00Z", "2026-12-20T11:00:00Z",
+                booking(customerId, roomId, "2027-01-04T10:00:00Z", "2027-01-04T11:00:00Z",
                         "adjacent-first-" + suffix + "@example.test"));
         ResponseEntity<Map<String, Object>> adjacentSecond = postMap("/api/bookings",
-                booking(customerId, roomId, "2026-12-20T11:00:00Z", "2026-12-20T12:00:00Z",
+                booking(customerId, roomId, "2027-01-04T11:00:00Z", "2027-01-04T12:00:00Z",
                         "adjacent-second-" + suffix + "@example.test"));
         assertEquals(201, adjacentFirst.getStatusCode().value());
         assertEquals(201, adjacentSecond.getStatusCode().value());
-        assertEquals(3, countBookings(roomId, "2026-12-20T09:00:00Z", "2026-12-20T12:00:00Z"));
+        assertEquals(3, countBookings(roomId, "2027-01-04T09:00:00Z", "2027-01-04T12:00:00Z"));
     }
 
     private ResponseEntity<Map<String, Object>> concurrentPost(CountDownLatch ready, CountDownLatch start,

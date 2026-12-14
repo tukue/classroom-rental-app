@@ -15,6 +15,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WebDatabaseConfigTest {
+    @Test
+    void applicationClockUsesStockholmWithSeasonalOffsets() {
+        var zone = new WebBeans().bookingClock().getZone();
+        assertEquals(java.time.ZoneId.of("Europe/Stockholm"), zone);
+        assertEquals(java.time.ZoneOffset.ofHours(1), zone.getRules()
+                .getOffset(java.time.Instant.parse("2026-12-01T12:00:00Z")));
+        assertEquals(java.time.ZoneOffset.ofHours(2), zone.getRules()
+                .getOffset(java.time.Instant.parse("2026-07-01T12:00:00Z")));
+    }
+
     private MockEnvironment configured() {
         return new MockEnvironment()
                 .withProperty("app.database.jdbc-url",

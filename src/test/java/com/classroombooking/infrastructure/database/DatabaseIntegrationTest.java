@@ -207,16 +207,16 @@ class DatabaseIntegrationTest {
         String suffix = UUID.randomUUID().toString();
         Customer alice = new IndividualCustomer(UUID.randomUUID(), "Alice", "alice-" + suffix + "@example.test");
         Customer bob = new IndividualCustomer(UUID.randomUUID(), "Bob", "bob-" + suffix + "@example.test");
-        repository.save(alice);
+        Customer savedAlice = repository.save(alice);
         try {
-            repository.save(bob);
+            Customer savedBob = repository.save(bob);
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                     () -> repository.update(new IndividualCustomer(bob.id(), "Bob updated", alice.email())));
 
             assertEquals("An account with that email already exists.", error.getMessage());
             assertEquals("23505", assertInstanceOf(SQLException.class, error.getCause()).getSQLState());
-            assertEquals(alice, repository.findById(alice.id()).orElseThrow());
-            assertEquals(bob, repository.findById(bob.id()).orElseThrow());
+            assertEquals(savedAlice, repository.findById(alice.id()).orElseThrow());
+            assertEquals(savedBob, repository.findById(bob.id()).orElseThrow());
         } finally {
             repository.deleteById(bob.id());
             repository.deleteById(alice.id());
@@ -256,7 +256,7 @@ class DatabaseIntegrationTest {
             assertEquals(existingCustomerCount + 2, service.findAllCustomers().size());
 
             Customer updatedCompany = new CompanyCustomer(company.id(), "Acme Training Ltd",
-                    "training-" + suffix + "@acme.example.test");
+                    "training-" + suffix + "@acme.example.test", company.customerNumber());
             repository.update(updatedCompany);
             assertEquals(updatedCompany, repository.findById(company.id()).orElseThrow());
 

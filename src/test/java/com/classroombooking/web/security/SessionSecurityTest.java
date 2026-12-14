@@ -1,0 +1,120 @@
+package com.classroombooking.web.security;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** Exercises real form authentication, session persistence, and CSRF filters without a database. */
+@WebMvcTest(SessionController.class)
+@Import({WebSecurityConfig.class, AccountConfig.class})
+class SessionSecurityTest {
+    private static final String PASSWORD = "a-long-test-password";
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired PasswordEncoder passwords;
+    @MockitoBean UserDetailsService accounts;
+
+    @BeforeEach
+    void accounts() {
+        String hash = passwords.encode(PASSWORD);
+        when(accounts.loadUserByUsername(anyString())).thenAnswer(invocation -> {
+            String username = invocation.getArgument(0);
+            if (!username.equals("staff@example.test") && !username.equals("disabled@example.test")) {
+                throw new UsernameNotFoundException("Invalid credentials.");
+            }
+            return User.withUsername(username).password(hash).roles("STAFF")
+                    .disabled(username.startsWith("disabled")).build();
+        });
+    }
+
+    @Test
+    void anonymousApiGetsJson401AndPageNavigationReachesBuiltInLogin() throws Exception {
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Authentication required."))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+        mvc.perform(get("/api/customers")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/").accept("text/html")).andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("**/login"));
+        mvc.perform(get("/login")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"_csrf\"")));
+    }
+
+    @Test
+    void loginRotatesSessionExposesOnlyIdentityAndLogoutRevokesAccess() throws Exception {
+        MvcResult csrfResult = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(header().string("Expires", "0")).andReturn();
+        MockHttpSession session = (MockHttpSession) csrfResult.getRequest().getSession(false);
+        String oldId = session.getId();
+        JsonNode token = json.readTree(csrfResult.getResponse().getContentAsString());
+        mvc.perform(post("/login").session(session).param("username", "staff@example.test")
+                        .param("password", PASSWORD).param(token.get("parameterName").asText(), token.get("token").asText()))
+                .andExpect(redirectedUrl("/"));
+        assertNotEquals(oldId, session.getId());
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("staff@example.test"))
+                .andExpect(jsonPath("$.roles[0]").value("STAFF"))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(header().string("Expires", "0"));
+        // Pre-login tokens are cleared by Spring after successful authentication.
+        mvc.perform(post("/logout").session(session)
+                        .header(token.get("headerName").asText(), token.get("token").asText()))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/logout").session(session)).andExpect(status().isForbidden());
+        JsonNode fresh = json.readTree(mvc.perform(get("/api/auth/csrf").session(session))
+                .andReturn().getResponse().getContentAsString());
+        mvc.perform(post("/logout").session(session)
+                        .header(fresh.get("headerName").asText(), fresh.get("token").asText()))
+                .andExpect(redirectedUrl("/login?logout"));
+        assertTrue(session.isInvalid());
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void loginAndBusinessWritesRequireCsrf() throws Exception {
+        mvc.perform(post("/login").param("username", "staff@example.test").param("password", PASSWORD))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/customers").contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("Access denied."));
+    }
+
+    @Test
+    void wrongPasswordUnknownAndDisabledAccountsReceiveSameFailure() throws Exception {
+        for (String username : new String[]{"staff@example.test", "missing@example.test", "disabled@example.test"}) {
+            MvcResult result = mvc.perform(get("/api/auth/csrf")).andReturn();
+            JsonNode token = json.readTree(result.getResponse().getContentAsString());
+            MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
+            mvc.perform(post("/login").session(session).param("username", username)
+                            .param("password", username.startsWith("staff") ? "wrong" : PASSWORD)
+                            .param(token.get("parameterName").asText(), token.get("token").asText()))
+                    .andExpect(redirectedUrl("/login?error"));
+            // Follow the redirect: the generated error page must be public and render the same message.
+            mvc.perform(get("/login?error").session(session).accept("text/html"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("Invalid credentials")));
+            mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
+        }
+    }
+}

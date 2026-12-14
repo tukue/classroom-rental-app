@@ -9,7 +9,13 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<header><h1>Classroom Rental App</h1></header>
+<header><h1>Classroom Rental App</h1>
+<form id="logout-form" method="post" action="/logout" onsubmit="event.preventDefault(); logout()">
+  <input id="logout-csrf" type="hidden">
+  <button type="submit">Log out</button>
+</form>
+<div id="session-msg" class="msg" tabindex="-1"></div>
+</header>
 <nav aria-label="Main navigation">
   <button data-tab="customers" class="active" aria-current="page">Customers</button>
   <button data-tab="classrooms">Classrooms</button>

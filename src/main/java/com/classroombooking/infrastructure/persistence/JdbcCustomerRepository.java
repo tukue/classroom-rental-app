@@ -31,15 +31,19 @@ public final class JdbcCustomerRepository implements CustomerRepository {
     @Override
     public Customer save(Customer customer) {
         String sql = "INSERT INTO customers (customer_id, customer_type, display_name, email) "
-                + "VALUES (?, ?, ?, ?)";
+                + "VALUES (?, ?, ?, ?) RETURNING customer_id, customer_type, display_name, email, customer_number";
         try (Connection connection = connectionFactory.openConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, customer.id());
             statement.setString(2, customerType(customer));
             statement.setString(3, customer.name());
             statement.setString(4, customer.email());
-            statement.executeUpdate();
-            return customer;
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    throw new SQLException("Customer insert returned no row.");
+                }
+                return mapCustomer(result);
+            }
         } catch (SQLException exception) {
             if ("23505".equals(exception.getSQLState())) {
                 throw new IllegalArgumentException(
@@ -51,7 +55,7 @@ public final class JdbcCustomerRepository implements CustomerRepository {
 
     @Override
     public Optional<Customer> findById(UUID customerId) {
-        String sql = "SELECT customer_id, customer_type, display_name, email "
+        String sql = "SELECT customer_id, customer_type, display_name, email, customer_number "
                 + "FROM customers WHERE customer_id = ?";
         try (Connection connection = connectionFactory.openConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -66,7 +70,7 @@ public final class JdbcCustomerRepository implements CustomerRepository {
 
     @Override
     public List<Customer> findAll() {
-        String sql = "SELECT customer_id, customer_type, display_name, email "
+        String sql = "SELECT customer_id, customer_type, display_name, email, customer_number "
                 + "FROM customers ORDER BY display_name";
         List<Customer> customers = new ArrayList<>();
         try (Connection connection = connectionFactory.openConnection();
@@ -122,8 +126,8 @@ public final class JdbcCustomerRepository implements CustomerRepository {
         String name = resultSet.getString("display_name");
         String email = resultSet.getString("email");
         return switch (resultSet.getString("customer_type")) {
-            case "COMPANY" -> new CompanyCustomer(id, name, email);
-            case "INDIVIDUAL" -> new IndividualCustomer(id, name, email);
+            case "COMPANY" -> new CompanyCustomer(id, name, email, resultSet.getLong("customer_number"));
+            case "INDIVIDUAL" -> new IndividualCustomer(id, name, email, resultSet.getLong("customer_number"));
             default -> throw new SQLException("Unknown customer type in database.");
         };
     }

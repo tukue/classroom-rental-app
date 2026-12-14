@@ -10,6 +10,7 @@ import com.classroombooking.domain.repository.ClassroomRepository;
 import com.classroombooking.domain.repository.CustomerRepository;
 
 import java.time.Clock;
+import java.time.ZoneId;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -25,7 +26,7 @@ public final class BookingService {
                           BookingUserRepository bookingUserRepository,
                           ClassroomRepository classroomRepository,
                           CustomerRepository customerRepository) {
-        this(bookingRepository, bookingUserRepository, classroomRepository, customerRepository, Clock.systemUTC());
+        this(bookingRepository, bookingUserRepository, classroomRepository, customerRepository, Clock.system(ZoneId.of("Europe/Stockholm")));
     }
 
     public BookingService(BookingRepository bookingRepository,
