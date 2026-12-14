@@ -48,7 +48,8 @@ class SessionSecurityTest {
     @Test
     void anonymousApiGetsJson401AndPageNavigationReachesBuiltInLogin() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Authentication required."));
+                .andExpect(jsonPath("$.error").value("Authentication required."))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
         mvc.perform(get("/api/customers")).andExpect(status().isUnauthorized());
         mvc.perform(get("/").accept("text/html")).andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("**/login"));
@@ -58,7 +59,10 @@ class SessionSecurityTest {
 
     @Test
     void loginRotatesSessionExposesOnlyIdentityAndLogoutRevokesAccess() throws Exception {
-        MvcResult csrfResult = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
+        MvcResult csrfResult = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(header().string("Expires", "0")).andReturn();
         MockHttpSession session = (MockHttpSession) csrfResult.getRequest().getSession(false);
         String oldId = session.getId();
         JsonNode token = json.readTree(csrfResult.getResponse().getContentAsString());
@@ -71,7 +75,9 @@ class SessionSecurityTest {
                 .andExpect(jsonPath("$.roles[0]").value("STAFF"))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
-                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(header().string("Expires", "0"));
         // Pre-login tokens are cleared by Spring after successful authentication.
         mvc.perform(post("/logout").session(session)
                         .header(token.get("headerName").asText(), token.get("token").asText()))

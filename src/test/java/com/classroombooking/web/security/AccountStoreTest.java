@@ -72,9 +72,10 @@ class AccountStoreTest {
         verifyNoInteractions(dataSource);
     }
 
-    @Test
-    void bootstrapDoesNothingWithoutExplicitCredentials() {
-        new AdminBootstrap(accounts, dataSource, "", "").run(null);
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void bootstrapDoesNothingWithoutExplicitCredentials(String email) {
+        assertDoesNotThrow(() -> new AdminBootstrap(accounts, dataSource, email, "").run(null));
         verifyNoInteractions(dataSource);
     }
 }
