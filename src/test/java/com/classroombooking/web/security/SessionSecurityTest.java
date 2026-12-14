@@ -110,6 +110,10 @@ class SessionSecurityTest {
                             .param("password", username.startsWith("staff") ? "wrong" : PASSWORD)
                             .param(token.get("parameterName").asText(), token.get("token").asText()))
                     .andExpect(redirectedUrl("/login?error"));
+            // Follow the redirect: the generated error page must be public and render the same message.
+            mvc.perform(get("/login?error").session(session).accept("text/html"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("Invalid credentials")));
             mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
         }
     }

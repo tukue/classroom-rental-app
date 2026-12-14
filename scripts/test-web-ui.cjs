@@ -31,6 +31,7 @@ chrome.stderr.on('data', data => {
   endpoint ||= browserLog.match(/DevTools listening on (ws:\/\/\S+)/)?.[1];
 });
 const errors = [];
+const navigationTrace = [];
 async function run() {
   try {
     await until(() => {
@@ -60,6 +61,11 @@ async function run() {
   socket.addEventListener('message', ({data}) => {
     const message = JSON.parse(data);
     if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.text);
+    if (message.method === 'Network.requestWillBeSent' && message.params.type === 'Document') {
+      const target = new URL(message.params.request.url);
+      navigationTrace.push({method: message.params.request.method, path: target.pathname,
+        query: target.search, redirectedFromStatus: message.params.redirectResponse?.status});
+    }
     const request = pending.get(message.id);
     if (request) {
       pending.delete(message.id);
@@ -78,6 +84,7 @@ async function run() {
   const command = (method, params) => send(method, params, sessionId);
   await command('Runtime.enable');
   await command('Page.enable');
+  await command('Network.enable');
   await command('Emulation.setTimezoneOverride', {timezoneId:'America/Los_Angeles'});
   await command('Emulation.setDeviceMetricsOverride', {width:1280, height:900, deviceScaleFactor:1, mobile:false});
   async function evaluate(fn, ...args) {
@@ -108,11 +115,17 @@ async function run() {
   }
   await command('Page.navigate', {url:base});
   await until(() => evaluate(() => location.pathname === '/login'), 'redirect to login');
-  await until(() => evaluate(() => !!document.querySelector('#username')), 'built-in login form');
+  await until(() => evaluate(() => document.readyState === 'complete' && !!document.querySelector('#username')), 'built-in login form');
   await fill('#username', process.env.BOOTSTRAP_ADMIN_EMAIL);
   await fill('#password', 'incorrect-password');
   await click('button[type="submit"]');
-  await until(() => evaluate(() => location.search === '?error'), 'generic failed login');
+  try {
+    await until(() => evaluate(() => location.search === '?error' && document.readyState === 'complete'
+      && document.querySelector('.alert-danger')?.textContent.includes('Invalid credentials')), 'generic failed login');
+  } catch (error) {
+    const state = await evaluate(() => ({path: location.pathname, query: location.search}));
+    throw new Error(error.message + ': ' + JSON.stringify({state, navigationTrace}));
+  }
   await fill('#username', process.env.BOOTSTRAP_ADMIN_EMAIL);
   await fill('#password', process.env.BOOTSTRAP_ADMIN_PASSWORD);
   await click('button[type="submit"]');

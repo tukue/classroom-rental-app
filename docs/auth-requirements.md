@@ -93,7 +93,7 @@ of a role, database column, or configuration setting.
 | Increment | Feature | Status | Acceptance gate |
 | --- | --- | --- | --- |
 | 1 | Account storage and first-admin provisioning | Implemented | Password validation/hash tests and isolated PostgreSQL provisioning/migration tests pass. |
-| 2 | Session login, current-account endpoint, logout, and minimal login screen | Basic implementation verified; browser environment check blocked | Successful/failed login, disabled account, session rotation, CSRF, logout, and expiry tests pass. |
+| 2 | Session login, current-account endpoint, logout, and minimal login screen | Basic implementation verified, including browser workflow | Successful/failed login, disabled account, session rotation, CSRF, logout, and expiry tests pass. |
 | 3 | Endpoint authorization and role-aware controls | Planned | Permission matrix is tested through the real security filter chain, including denied writes and unknown routes. |
 | 4 | Authenticated booking attribution | Planned | Spoofed account fields cannot override the operator; actor and booking are saved atomically; existing booking contacts and historical records remain intact. |
 | 5 | Administrator account management and session revocation | Planned | Staff cannot manage accounts; role/disable/password changes revoke sessions; last-admin protection is tested. |
@@ -130,7 +130,7 @@ Review administrator MFA and the password recovery process before production rel
 - Real security-filter tests cover successful and failed login, disabled/unknown accounts,
   session ID rotation, safe identity responses, CSRF rejection, and logout invalidation.
 - Real HTTP/database tests log in through Spring Security and retain concurrency/restart checks.
-- Chromium walkthrough could not start because this environment lacks `libnspr4.so` and `libnss3.so`.
+- The initial Chromium walkthrough could not start because this environment lacked `libnspr4.so` and `libnss3.so`.
   The updated browser runner uses isolated bootstrap credentials and verifies login/logout.
 - Role-based authorization, account administration, booking attribution, and throttling remain separate work.
 
@@ -138,3 +138,15 @@ Merge verification against main (2026-12-14): `bash scripts/verify-db.sh` passed
 248 tests run, 0 failures, 0 errors, 1 intentionally skipped connection test, and 93.54%
 line coverage. All 26 frontend checks passed. This includes the permanent customer number
 V2 migration, staff account V3 migration, and both feature regression suites.
+
+Login failure redirect follow-up (2026-12-14): reproduced the CI browser timeout and fixed
+registration of the generated `/login?error` page while preserving generic authentication
+failures. The regression test now follows the redirect for invalid, unknown, and disabled
+accounts and checks the rendered error page. Browser checks wait for the loaded error page
+and include credential-free navigation diagnostics on failure.
+
+Verification: isolated PostgreSQL Maven verify passed with 249 tests run, 0 failures,
+0 errors, 1 intentionally skipped connection test, and 93.56% line coverage. All 26 frontend
+checks and the complete Chromium workflow passed, including failed/successful login,
+booking conflict recovery, reload persistence, customer numbering, and logout. Chromium's
+missing runtime libraries were supplied from temporary files for this local verification.
