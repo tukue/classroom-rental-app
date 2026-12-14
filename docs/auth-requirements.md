@@ -33,7 +33,64 @@ Each increment must have focused acceptance tests before the next increment begi
 
 Restrict access to trusted users until role-specific authorization and login abuse controls are implemented.
 
-## Roles and permissions
+## How authentication is implemented
+
+Spring Security checks requests before they reach the existing controllers and application
+services. Successful login creates a server-side session; the browser sends its session cookie
+on later requests. Credentials and authentication tokens are not stored in browser local storage.
+
+| Component | Responsibility |
+| --- | --- |
+| `AccountStore` | Implements `UserDetailsService`; loads normalized email logins, encoded passwords, roles, and enabled status from PostgreSQL. |
+| `AccountConfig` | Supplies the delegating password encoder used to create and verify BCrypt password hashes. |
+| `AdminBootstrap` | Provisions the first administrator only when explicitly configured and the account table is empty. Incomplete settings fail before database access. |
+| `WebSecurityConfig` | Configures form login, authenticated access, session handling, CSRF, cache protection, and JSON access failures. |
+| `SessionController` | Exposes the current account and the CSRF token metadata needed by the browser. |
+| `app.js` | Adds CSRF tokens to writes, submits logout, and returns users to login after session loss. |
+
+### Login and logout flow
+
+1. An unauthenticated browser navigation reaches Spring Security's built-in login page.
+2. The form submits the email login, password, and CSRF token to `POST /login`.
+3. Spring authenticates the account through `AccountStore` and the password encoder. Disabled
+   accounts cannot log in. Failures reach `/login?error` with the same generic message.
+4. Successful login rotates the session identifier and redirects to `/`.
+5. The frontend obtains a fresh CSRF token after login and includes it on business writes.
+6. The Log out button submits `POST /logout` with a CSRF token. Spring invalidates the session
+   and redirects to `/login?logout`.
+
+The generated error page remains registered when customizing authentication failures so a
+failed login displays its message rather than redirecting back to the plain login page.
+
+### Authentication endpoints
+
+| Method and path | Access | Behavior |
+| --- | --- | --- |
+| `GET /login` | Public | Renders the built-in login form. |
+| `POST /login` | Public, CSRF required | Authenticates credentials and establishes a session. |
+| `GET /api/auth/csrf` | Public | Returns `headerName`, `parameterName`, and `token` for the current session. |
+| `GET /api/auth/me` | Authenticated | Returns only `username` and `roles`. |
+| `POST /logout` | Session logout, CSRF required | Invalidates the current session. |
+
+Protected API requests without a session receive JSON `401`. Denied requests and invalid
+CSRF tokens receive JSON `403`; CSRF validation can run before authentication checks.
+If a write receives `403`, the frontend checks the current account before deciding whether
+to return to login. Authentication and CSRF responses have cache prevention headers.
+
+### Configuration
+
+| Setting | Purpose |
+| --- | --- |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Explicit one-time administrator provisioning; remove them after successful setup. |
+| `SESSION_TIMEOUT` | Session idle lifetime. |
+| `SESSION_COOKIE_SECURE` | Controls HTTPS-only session cookies; local HTTP needs an explicit override. |
+| `SESSION_COOKIE_SAME_SITE` | Optional override of the session cookie's SameSite policy. |
+
+`application.properties` defines these settings. Cookies are HttpOnly. Sessions are held in
+application memory, so a restart ends existing sessions; multiple application instances need
+a shared session store.
+
+## Planned roles and permissions
 
 Administrators receive all staff permissions. Every user must have an individual account;
 shared staff credentials are not supported.
@@ -57,20 +114,21 @@ an explicit allowlist. Hiding a frontend control is not an authorization check.
 
 ## Functional requirements
 
-| ID | Requirement | Acceptance criteria |
-| --- | --- | --- |
-| AUTH-01 | Separate login identity from business records. | Registering a customer or creating a booking contact never creates an account or grants access. |
-| AUTH-02 | Normalize and uniquely identify account logins. | Trim surrounding whitespace, lowercase consistently, validate email format, and reject duplicate normalized emails. |
-| AUTH-03 | Store passwords securely. | Persist only encoded hashes; verify through Spring's password encoder; reject passwords outside the supported limits without truncation. Never return hashes in API responses. |
-| AUTH-04 | Provision the first administrator explicitly. | No default credentials; only an empty account table permits provisioning; concurrent startup creates at most one first admin; restart never changes an existing password or role. Incomplete bootstrap settings fail before accessing the database. Remove bootstrap credentials after successful provisioning. |
-| AUTH-05 | Authenticate enabled accounts. | Valid credentials establish a session; invalid credentials and unknown accounts return the same generic failure; disabled accounts cannot log in. |
-| AUTH-06 | Expose the current authenticated identity. | Authenticated users can read their own login and roles; anonymous requests receive JSON `401`; responses contain no password or hash. |
-| AUTH-07 | End sessions on logout. | Logout requires POST and a valid CSRF token; the session is invalidated and cannot access protected resources afterward. |
-| AUTH-08 | Enforce the permission matrix. | Anonymous access is rejected; staff cannot administer classrooms or accounts; administrators can perform those operations; denied requests cause no business writes. |
-| AUTH-09 | Provide a minimal login experience. | Unauthenticated page navigation reaches the login screen; successful login opens the application; session expiry returns the user to login; errors are clear and generic. |
-| AUTH-10 | Attribute web bookings to the authenticated operator. | Store a server-derived account reference separately from the booking contact. Request-supplied creator identities cannot override it. Preserve historical bookings with unknown attribution. |
-| AUTH-11 | Support administrator-managed accounts. | Only admins can create accounts, assign supported roles, or enable/disable accounts. No public registration or client-selected privileges are accepted. |
-| AUTH-12 | Apply account changes to existing access. | Disabling an account, changing its role, or resetting its password revokes its active sessions. Prevent disabling or demoting the last enabled administrator. |
+| ID | Requirement | Status | Acceptance criteria |
+| --- | --- | --- | --- |
+| AUTH-01 | Separate login identity from business records. | Implemented | Registering a customer or creating a booking contact never creates an account or grants access. |
+| AUTH-02 | Normalize and uniquely identify account logins. | Implemented | Trim surrounding whitespace, lowercase consistently, validate email format, and reject duplicate normalized emails. |
+| AUTH-03 | Store passwords securely. | Implemented | Persist only encoded hashes; verify through Spring's password encoder; reject passwords outside the supported limits without truncation. Never return hashes in API responses. |
+| AUTH-04 | Provision the first administrator explicitly. | Implemented | No default credentials; only an empty account table permits provisioning; concurrent startup creates at most one first admin; restart never changes an existing password or role. Incomplete bootstrap settings fail before accessing the database. Remove bootstrap credentials after successful provisioning. |
+| AUTH-05 | Authenticate enabled accounts. | Implemented | Valid credentials establish a session; invalid credentials and unknown accounts return the same generic failure; disabled accounts cannot log in. |
+| AUTH-06 | Expose the current authenticated identity. | Implemented | Authenticated users can read their own login and roles; anonymous requests receive JSON `401`; responses contain no password or hash. |
+| AUTH-07 | End sessions on logout. | Implemented | Logout requires POST and a valid CSRF token; the session is invalidated and cannot access protected resources afterward. |
+| AUTH-08 | Enforce the permission matrix. | Partial: login required; role rules pending | Anonymous access is rejected; staff cannot administer classrooms or accounts; administrators can perform those operations; denied requests cause no business writes. |
+| AUTH-09 | Provide a minimal login experience. | Implemented | Unauthenticated page navigation reaches the login screen; successful login opens the application; session expiry returns the user to login; errors are clear and generic. |
+| AUTH-10 | Attribute web bookings to the authenticated operator. | Planned | Store a server-derived account reference separately from the booking contact. Request-supplied creator identities cannot override it. Preserve historical bookings with unknown attribution. |
+| AUTH-11 | Support administrator-managed accounts. | Planned | Only admins can create accounts, assign supported roles, or enable/disable accounts. No public registration or client-selected privileges are accepted. |
+| AUTH-12 | Apply account changes to existing access. | Planned | Disabling an account, changing its role, or resetting its password revokes its active sessions. Prevent disabling or demoting the last enabled administrator. |
+
 
 ## Session and request security
 
@@ -90,14 +148,14 @@ an explicit allowlist. Hiding a frontend control is not an authorization check.
 Complete and review each increment independently. Planned work is not implied by the presence
 of a role, database column, or configuration setting.
 
-| Increment | Feature | Status | Acceptance gate |
-| --- | --- | --- | --- |
-| 1 | Account storage and first-admin provisioning | Implemented | Password validation/hash tests and isolated PostgreSQL provisioning/migration tests pass. |
-| 2 | Session login, current-account endpoint, logout, and minimal login screen | Basic implementation verified, including browser workflow | Successful/failed login, disabled account, session rotation, CSRF, logout, and expiry tests pass. |
-| 3 | Endpoint authorization and role-aware controls | Planned | Permission matrix is tested through the real security filter chain, including denied writes and unknown routes. |
-| 4 | Authenticated booking attribution | Planned | Spoofed account fields cannot override the operator; actor and booking are saved atomically; existing booking contacts and historical records remain intact. |
-| 5 | Administrator account management and session revocation | Planned | Staff cannot manage accounts; role/disable/password changes revoke sessions; last-admin protection is tested. |
-| 6 | Login throttling and deployment hardening | Planned | Abuse limits, production cookies/HTTPS, safe logging, and supported session deployment are verified. |
+| Increment | Feature | Status |
+| --- | --- | --- |
+| 1 | Account storage and first-admin provisioning | Implemented |
+| 2 | Session login, current-account endpoint, logout, and built-in login screen | Implemented |
+| 3 | Endpoint authorization and role-aware controls | Planned |
+| 4 | Authenticated booking attribution | Planned |
+| 5 | Administrator account management and session revocation | Planned |
+| 6 | Login throttling and deployment hardening | Planned |
 
 For each increment, run relevant regression tests and the required coverage checks. Changes
 to persistence must run against isolated PostgreSQL. Login UI changes require browser flow
