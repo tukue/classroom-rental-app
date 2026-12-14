@@ -6,6 +6,9 @@ import java.util.UUID;
 public sealed interface Customer permits CompanyCustomer, IndividualCustomer {
     UUID id();
 
+    /** Permanent database-assigned number; zero until the customer is persisted. */
+    long customerNumber();
+
     String name();
 
     String email();

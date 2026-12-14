@@ -40,7 +40,7 @@ class SchemaMigrationRunnerIntegrationTest {
             assertEquals(1, tableCount(schema, "staff_accounts"));
             try (Connection connection = schemaConnections(schema).openConnection();
                  var statement = connection.createStatement();
-                 var result = statement.executeQuery("SELECT count(*) FROM schema_migrations WHERE version = 2")) {
+                 var result = statement.executeQuery("SELECT count(*) FROM schema_migrations WHERE version = 3")) {
                 assertTrue(result.next());
                 assertEquals(1, result.getInt(1));
             }
@@ -82,11 +82,12 @@ class SchemaMigrationRunnerIntegrationTest {
             }
             try (Connection connection = schemaConnections(schema).openConnection();
                  var statement = connection.prepareStatement(
-                         "SELECT customer_id FROM customers WHERE email = ?")) {
+                         "SELECT customer_id, customer_number FROM customers WHERE email = ?")) {
                 statement.setString(1, email);
                 try (var result = statement.executeQuery()) {
                     assertTrue(result.next());
                     assertEquals(customerId, result.getObject(1, UUID.class));
+                    assertEquals(1L, result.getLong("customer_number"));
                 }
             }
         } finally {
@@ -124,7 +125,7 @@ class SchemaMigrationRunnerIntegrationTest {
                         + "description TEXT NOT NULL, checksum CHAR(64) NOT NULL, "
                         + "applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
                 statement.execute("INSERT INTO schema_migrations (version, description, checksum) "
-                        + "VALUES (3, 'future', repeat('0', 64))");
+                        + "VALUES (99, 'future', repeat('0', 64))");
             }
 
             SQLException error = assertThrows(SQLException.class,
@@ -182,6 +183,43 @@ class SchemaMigrationRunnerIntegrationTest {
                     () -> accounts.create("STAFF@example.test", "another staff password", "ADMIN"));
             assertThrows(org.springframework.security.core.userdetails.UsernameNotFoundException.class,
                     () -> accounts.loadUserByUsername("unknown@example.test"));
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
+    @Test
+    void upgradesCustomerNumberSchemaWithoutChangingCustomerNumbers() throws Exception {
+        String schema = createSchema();
+        UUID customerId = UUID.randomUUID();
+        try {
+            var runner = new SchemaMigrationRunner(schemaConnections(schema));
+            runner.migrate();
+            // Recreate the deployed V2 state: customer numbers exist; accounts do not yet exist.
+            try (Connection connection = schemaConnections(schema).openConnection();
+                 Statement statement = connection.createStatement()) {
+                statement.execute("DROP TABLE staff_accounts");
+                statement.execute("DELETE FROM schema_migrations WHERE version = 3");
+            }
+            try (Connection connection = schemaConnections(schema).openConnection();
+                 var statement = connection.prepareStatement(
+                         "INSERT INTO customers (customer_id, customer_type, display_name, email, customer_number) "
+                                 + "VALUES (?, 'INDIVIDUAL', 'Upgrade Customer', 'upgrade@example.test', 42)")) {
+                statement.setObject(1, customerId);
+                statement.executeUpdate();
+            }
+            runner.migrate();
+            runner.migrate();
+            assertEquals(1, tableCount(schema, "staff_accounts"));
+            try (Connection connection = schemaConnections(schema).openConnection();
+                 var statement = connection.prepareStatement(
+                         "SELECT customer_number FROM customers WHERE customer_id = ?")) {
+                statement.setObject(1, customerId);
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(42, result.getLong(1));
+                }
+            }
         } finally {
             dropSchema(schema);
         }
