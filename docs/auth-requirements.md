@@ -120,33 +120,3 @@ Customer self-service, public account registration, company membership, password
 MFA, SSO, JWT access tokens, and audit history are separate features. Customer access would
 require a new ownership/membership policy and authorization tests across all customer data.
 Review administrator MFA and the password recovery process before production release.
-
-## Basic session increment verification
-
-- Isolated PostgreSQL `bash scripts/verify-db.sh`: 241 tests run, 0 failures, 0 errors,
-  1 intentionally skipped connection test; Maven verify passed with 93.58% line coverage.
-- `node scripts/test-web-booking.cjs`: 25 checks passed, including CSRF forwarding,
-  token-fetch failure recovery, and return to login on lost sessions.
-- Real security-filter tests cover successful and failed login, disabled/unknown accounts,
-  session ID rotation, safe identity responses, CSRF rejection, and logout invalidation.
-- Real HTTP/database tests log in through Spring Security and retain concurrency/restart checks.
-- The initial Chromium walkthrough could not start because this environment lacked `libnspr4.so` and `libnss3.so`.
-  The updated browser runner uses isolated bootstrap credentials and verifies login/logout.
-- Role-based authorization, account administration, booking attribution, and throttling remain separate work.
-
-Merge verification against main (2026-12-14): `bash scripts/verify-db.sh` passed with
-248 tests run, 0 failures, 0 errors, 1 intentionally skipped connection test, and 93.54%
-line coverage. All 26 frontend checks passed. This includes the permanent customer number
-V2 migration, staff account V3 migration, and both feature regression suites.
-
-Login failure redirect follow-up (2026-12-14): reproduced the CI browser timeout and fixed
-registration of the generated `/login?error` page while preserving generic authentication
-failures. The regression test now follows the redirect for invalid, unknown, and disabled
-accounts and checks the rendered error page. Browser checks wait for the loaded error page
-and include credential-free navigation diagnostics on failure.
-
-Verification: isolated PostgreSQL Maven verify passed with 249 tests run, 0 failures,
-0 errors, 1 intentionally skipped connection test, and 93.56% line coverage. All 26 frontend
-checks and the complete Chromium workflow passed, including failed/successful login,
-booking conflict recovery, reload persistence, customer numbering, and logout. Chromium's
-missing runtime libraries were supplied from temporary files for this local verification.
