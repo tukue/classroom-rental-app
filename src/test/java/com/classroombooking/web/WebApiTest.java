@@ -89,8 +89,8 @@ class WebApiTest {
             UUID.fromString("00000000-0000-0000-0000-000000000001"), "PROJECTOR");
     private static final Equipment WHITEBOARD = new Equipment(
             UUID.fromString("00000000-0000-0000-0000-000000000002"), "WHITEBOARD");
-    private static final OffsetDateTime START = OffsetDateTime.parse("2027-03-10T09:00:00Z");
-    private static final OffsetDateTime END = OffsetDateTime.parse("2027-03-10T11:00:00Z");
+    private static final OffsetDateTime START = OffsetDateTime.parse("2027-01-04T09:00:00Z");
+    private static final OffsetDateTime END = OffsetDateTime.parse("2027-01-04T11:00:00Z");
 
     @Autowired
     private MockMvc mockMvc;

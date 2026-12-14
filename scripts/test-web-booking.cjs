@@ -45,11 +45,11 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
       else if (url === '/api/customers') body = customers;
       else if (url === '/api/classrooms') body = [room];
       else if (url === '/api/equipment') body = [];
-      else if (url.startsWith('/api/bookings/upcoming')) body = [{classroomId: room.id, customerId: alice.id, startsAt:'2027-03-10T09:00:00Z', endsAt:'2027-03-10T10:00:00Z', comments:''}];
+      else if (url.startsWith('/api/bookings/upcoming')) body = [{classroomId: room.id, customerId: alice.id, startsAt:'2027-01-04T09:00:00Z', endsAt:'2027-01-04T10:00:00Z', comments:''}];
       else if (url.startsWith('/api/rooms/search?')) body = search ? await search() : [room];
       else if (url === '/api/bookings') {
         if (booking) return booking(url, options);
-        body = {id: 'booking-123', startsAt: '2027-03-10T09:00:00Z', endsAt: '2027-03-10T10:00:00Z'};
+        body = {id: 'booking-123', startsAt: '2027-01-04T09:00:00Z', endsAt: '2027-01-04T10:00:00Z'};
       } else throw new Error('Unexpected request: ' + url);
       return {ok: true, status: 200, json: async () => body};
     }
@@ -59,8 +59,8 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
   element('c-type').value = 'INDIVIDUAL';
   element('s-cap').value = '10';
   element('s-acc').value = 'false';
-  element('s-start').value = '2027-03-10T09:00';
-  element('s-end').value = '2027-03-10T10:00';
+  element('s-start').value = '2027-01-04T09:00';
+  element('s-end').value = '2027-01-04T10:00';
   element('b-name').value = 'Alice';
   element('b-email').value = alice.email;
   return {context, element, calls, redirects};
@@ -99,7 +99,7 @@ test('booking posts Alice and searched criteria once, then keeps confirmation vi
   assert.equal(payload.classroomId, room.id);
   assert.equal(payload.bookingUserEmail, alice.email);
   assert.equal(payload.minCapacity, 10);
-  assert.equal(payload.startsAt, '2027-03-10T08:00:00.000Z');
+  assert.equal(payload.startsAt, '2027-01-04T08:00:00.000Z');
   finish({ok: true, status: 201, json: async () => ({id: 'booking-123', startsAt: payload.startsAt, endsAt: payload.endsAt})});
   await first;
   assert.match(app.element('booking-confirmation').textContent, /Classroom nr: 1 — Room A/);
@@ -113,7 +113,7 @@ test('booking posts Alice and searched criteria once, then keeps confirmation vi
 test('changing search dates invalidates room selection before booking', async () => {
   const app = setup();
   await selectRoom(app);
-  app.element('s-start').value = '2027-03-11T09:00';
+  app.element('s-start').value = '2027-01-05T09:00';
   app.element('search-form').listeners.input();
   await app.context.createBooking();
   assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 0);
@@ -140,7 +140,7 @@ test('no registered customers prevents confirmation and explains registration', 
 
 test('end before start prevents availability request', async () => {
   const app = setup();
-  app.element('s-end').value = '2027-03-10T08:00';
+  app.element('s-end').value = '2027-01-04T08:00';
   await app.context.searchRooms();
   assert.equal(app.calls.filter(c => c.url.startsWith('/api/rooms/search?')).length, 0);
   assert.match(app.element('s-msg').textContent, /end time after/);
@@ -159,7 +159,7 @@ test('outdated search response cannot restore invalidated room choices', async (
 
 test('Stockholm conversion handles winter/summer and rejects skipped/repeated times', () => {
   const {context} = setup();
-  assert.equal(context.iso('2027-01-10T09:00'), '2027-01-10T08:00:00.000Z');
+  assert.equal(context.iso('2027-01-04T09:00'), '2027-01-04T08:00:00.000Z');
   assert.equal(context.iso('2027-07-10T09:00'), '2027-07-10T07:00:00.000Z');
   assert.throws(() => context.iso('2027-03-28T02:30'), /does not exist/);
   assert.throws(() => context.iso('2027-10-31T02:30'), /occurs twice/);

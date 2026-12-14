@@ -189,8 +189,8 @@ async function run() {
 
   await click('[aria-label="Book Training Room 21"]');
   await fill('#s-eq', 'WHITEBOARD');
-  await fill('#s-start', '2027-03-10T09:00');
-  await fill('#s-end', '2027-03-10T10:00');
+  await fill('#s-start', '2027-01-04T09:00');
+  await fill('#s-end', '2027-01-04T10:00');
   await click('#s-submit');
   await waitText('#s-list', 'Training Room 21');
   await click('#s-list button');
@@ -230,7 +230,7 @@ async function run() {
     const rooms = await fetch('/api/classrooms').then(r => r.json());
     const room = rooms.find(r => r.name === 'Training Room 21');
     const body = {customerId:customers[0].id, classroomId:room.id, bookingUserName:'Alex',
-      bookingUserEmail:'alex@example.test', startsAt:'2027-03-10T08:00:00Z', endsAt:'2027-03-10T09:00:00Z'};
+      bookingUserEmail:'alex@example.test', startsAt:'2027-01-04T08:00:00Z', endsAt:'2027-01-04T09:00:00Z'};
     const csrf = await fetch('/api/auth/csrf').then(r => r.json());
     const response = await fetch('/api/bookings', {method:'POST', headers:{'Content-Type':'application/json', [csrf.headerName]:csrf.token}, body:JSON.stringify(body)});
     if (response.status !== 201) throw new Error('Conflict fixture failed');
@@ -239,8 +239,8 @@ async function run() {
   await click('#b-submit');
   await waitText('#b-msg', 'already booked');
   assert.equal(await evaluate(() => document.querySelector('#b-name').value), 'Alice');
-  await fill('#s-start', '2027-03-10T10:00');
-  await fill('#s-end', '2027-03-10T11:00');
+  await fill('#s-start', '2027-01-04T10:00');
+  await fill('#s-end', '2027-01-04T11:00');
   await click('#s-submit');
   await waitText('#s-list', 'Training Room 21');
   await click('#s-list button');
@@ -250,7 +250,7 @@ async function run() {
   const confirmation = await text('#booking-confirmation');
   assert.match(confirmation, /Classroom nr: 21 — Training Room 21/);
   assert.match(confirmation, /Customer nr: 1 — Alice/);
-  assert.match(confirmation, /2027-03-10 10:00/);
+  assert.match(confirmation, /2027-01-04 10:00/);
   assert.doesNotMatch(confirmation, /[a-f0-9]{8}-[a-f0-9]{4}-/i);
   console.log('PASS search, conflict recovery, booking, classroom confirmation without UUIDs');
 

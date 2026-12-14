@@ -61,7 +61,7 @@ class BookingControllerValidationTest {
 
     private CreateBookingRequest request(int capacity) {
         return new CreateBookingRequest(UUID.randomUUID(), UUID.randomUUID(), "Alice",
-                "alice@example.test", OffsetDateTime.parse("2027-03-10T09:00:00Z"),
-                OffsetDateTime.parse("2027-03-10T10:00:00Z"), capacity, false, null, null);
+                "alice@example.test", OffsetDateTime.parse("2027-01-04T09:00:00Z"),
+                OffsetDateTime.parse("2027-01-04T10:00:00Z"), capacity, false, null, null);
     }
 }
