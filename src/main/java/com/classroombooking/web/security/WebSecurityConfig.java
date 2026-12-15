@@ -10,8 +10,11 @@ import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 
-/** Basic session authentication; role-specific permissions are a separate increment. */
+/** Explicit staff/admin permissions for the session-authenticated web application. */
 @Configuration(proxyBeanMethods = false)
 public class WebSecurityConfig {
     @Bean
@@ -21,8 +24,16 @@ public class WebSecurityConfig {
                 .headers(headers -> headers.cacheControl(Customizer.withDefaults()))
                 .authorizeHttpRequests(access -> access
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.GET, "/login", "/api/auth/csrf", "/app.js", "/styles.css").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/api/auth/me",
+                                "/api/customers", "/api/classrooms", "/api/equipment",
+                                "/api/rooms/search", "/api/bookings/upcoming").hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/customers", "/api/bookings").hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/classrooms").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/classrooms/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/classrooms/{id}").hasRole("ADMIN")
+                        .anyRequest().denyAll())
                 .formLogin(login -> login
                         .defaultSuccessUrl("/", true)
                         .failureUrl("/login?error")
@@ -35,9 +46,18 @@ public class WebSecurityConfig {
                                         response.sendRedirect("/login?error"));
                                 return filter;
                             }
-                        })
-                        .permitAll())
-                .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
+                        }))
+                .logout(logout -> logout
+                        // SecurityContextHolderFilter runs first and makes session authentication available.
+                        // LogoutFilter runs before endpoint authorization, so enforce this guard here.
+                        .logoutRequestMatcher(new AndRequestMatcher(
+                                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/logout"),
+                                request -> {
+                                    var authentication = SecurityContextHolder.getContext().getAuthentication();
+                                    return authentication != null && authentication.isAuthenticated()
+                                            && !(authentication instanceof AnonymousAuthenticationToken);
+                                }))
+                        .logoutSuccessUrl("/login?logout"))
                 .exceptionHandling(errors -> errors
                         .defaultAuthenticationEntryPointFor((request, response, failure) -> {
                             response.setStatus(401);

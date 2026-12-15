@@ -1,6 +1,6 @@
 # Authentication and authorization requirements
 
-Status: account foundation and basic session authentication implemented; role-specific authorization pending.
+Status: account foundation, session authentication, and authorization for existing endpoints implemented.
 
 ## Purpose and scope
 
@@ -28,10 +28,13 @@ Each increment must have focused acceptance tests before the next increment begi
 - The frontend includes CSRF tokens on writes and returns to login when a session is lost.
 - Cookies use HttpOnly and Secure, with a configurable SameSite policy and session idle timeout.
   Local HTTP requires the explicit `SESSION_COOKIE_SECURE=false` override.
-- There are no default credentials. STAFF and ADMIN currently share access to existing operations;
-  the permission matrix below is the target for the next increment.
+- STAFF and ADMIN can register customers, search rooms, create bookings, and view schedules.
+  Only ADMIN can create, update, or delete classrooms. Unsupported routes and methods are denied.
+- The frontend loads its own account before showing classroom management controls. Staff retain
+  classroom browsing and booking actions. Server-side checks enforce permissions independently.
+- There are no default credentials. Account management and active-session revocation remain planned.
 
-Restrict access to trusted users until role-specific authorization and login abuse controls are implemented.
+Restrict access to trusted users until login abuse controls and deployment hardening are implemented.
 
 ## How authentication is implemented
 
@@ -44,7 +47,7 @@ on later requests. Credentials and authentication tokens are not stored in brows
 | `AccountStore` | Implements `UserDetailsService`; loads normalized email logins, encoded passwords, roles, and enabled status from PostgreSQL. |
 | `AccountConfig` | Supplies the delegating password encoder used to create and verify BCrypt password hashes. |
 | `AdminBootstrap` | Provisions the first administrator only when explicitly configured and the account table is empty. Incomplete settings fail before database access. |
-| `WebSecurityConfig` | Configures form login, authenticated access, session handling, CSRF, cache protection, and JSON access failures. |
+| `WebSecurityConfig` | Configures form login, explicit staff/admin endpoint permissions, deny-by-default routing, session handling, CSRF, cache protection, and JSON access failures. |
 | `SessionController` | Exposes the current account and the CSRF token metadata needed by the browser. |
 | `app.js` | Adds CSRF tokens to writes, submits logout, and returns users to login after session loss. |
 
@@ -90,7 +93,7 @@ to return to login. Authentication and CSRF responses have cache prevention head
 application memory, so a restart ends existing sessions; multiple application instances need
 a shared session store.
 
-## Planned roles and permissions
+## Roles and permissions
 
 Administrators receive all staff permissions. Every user must have an individual account;
 shared staff credentials are not supported.
@@ -107,10 +110,34 @@ shared staff credentials are not supported.
 | Create bookings | Deny | Allow | Allow |
 | View upcoming schedules for all customers/classrooms | Deny | Allow | Allow |
 | Create, update, and delete classrooms | Deny | Deny | Allow |
-| Create accounts and manage roles/enabled status | Deny | Deny | Allow |
+| Create accounts and manage roles/enabled status (planned) | Deny | Deny | Planned |
 
-Unknown endpoints and HTTP methods must be denied by default. Allow public assets through
-an explicit allowlist. Hiding a frontend control is not an authorization check.
+Unknown endpoints and HTTP methods are denied by default. The login page and explicit
+public assets remain available without a session. Hiding a frontend control is not an
+authorization check. Account administration has no endpoints in this increment.
+
+### Endpoint enforcement
+
+| Method and path | Required role |
+| --- | --- |
+| `GET /`, `GET /index.html`, `GET /api/auth/me` | STAFF or ADMIN |
+| `GET /api/customers`, `POST /api/customers` | STAFF or ADMIN |
+| `GET /api/classrooms`, `GET /api/equipment` | STAFF or ADMIN |
+| `GET /api/rooms/search`, `POST /api/bookings`, `GET /api/bookings/upcoming` | STAFF or ADMIN |
+| `POST /api/classrooms`, `PUT /api/classrooms/{id}`, `DELETE /api/classrooms/{id}` | ADMIN |
+
+Permissions are checked in the security filter chain before controllers and application
+services run. ADMIN is included explicitly wherever STAFF is permitted. The role comes
+from the authenticated account, never from request bodies, headers, or hidden controls.
+Logout requires an authenticated session and a valid CSRF token.
+
+The frontend obtains its roles from `/api/auth/me`. The classroom creation form starts hidden;
+only administrators see it and the Edit/Delete actions. Staff can still browse classrooms and
+start bookings. Role-aware display does not grant permission to an API operation.
+
+Roles in existing sessions reflect the account at login. Revoking sessions after role,
+password, or enabled-status changes is part of the planned account-management increment.
+The privileged local console continues to use the same services independently of web roles.
 
 ## Functional requirements
 
@@ -123,7 +150,7 @@ an explicit allowlist. Hiding a frontend control is not an authorization check.
 | AUTH-05 | Authenticate enabled accounts. | Implemented | Valid credentials establish a session; invalid credentials and unknown accounts return the same generic failure; disabled accounts cannot log in. |
 | AUTH-06 | Expose the current authenticated identity. | Implemented | Authenticated users can read their own login and roles; anonymous requests receive JSON `401`; responses contain no password or hash. |
 | AUTH-07 | End sessions on logout. | Implemented | Logout requires POST and a valid CSRF token; the session is invalidated and cannot access protected resources afterward. |
-| AUTH-08 | Enforce the permission matrix. | Partial: login required; role rules pending | Anonymous access is rejected; staff cannot administer classrooms or accounts; administrators can perform those operations; denied requests cause no business writes. |
+| AUTH-08 | Enforce the permission matrix. | Implemented for existing endpoints | Anonymous access is rejected; staff cannot administer classrooms or accounts; administrators can perform those operations; denied requests cause no business writes. |
 | AUTH-09 | Provide a minimal login experience. | Implemented | Unauthenticated page navigation reaches the login screen; successful login opens the application; session expiry returns the user to login; errors are clear and generic. |
 | AUTH-10 | Attribute web bookings to the authenticated operator. | Planned | Store a server-derived account reference separately from the booking contact. Request-supplied creator identities cannot override it. Preserve historical bookings with unknown attribution. |
 | AUTH-11 | Support administrator-managed accounts. | Planned | Only admins can create accounts, assign supported roles, or enable/disable accounts. No public registration or client-selected privileges are accepted. |
@@ -152,7 +179,7 @@ of a role, database column, or configuration setting.
 | --- | --- | --- |
 | 1 | Account storage and first-admin provisioning | Implemented |
 | 2 | Session login, current-account endpoint, logout, and built-in login screen | Implemented |
-| 3 | Endpoint authorization and role-aware controls | Planned |
+| 3 | Endpoint authorization and role-aware controls | Implemented |
 | 4 | Authenticated booking attribution | Planned |
 | 5 | Administrator account management and session revocation | Planned |
 | 6 | Login throttling and deployment hardening | Planned |
