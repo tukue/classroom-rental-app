@@ -180,9 +180,9 @@ function renderClassrooms() {
         <td>${r.equipment.map(e => esc(e.name)).join(', ')}</td>
         <td><div class="actions">
         <button type="button" onclick="bookClassroom(${i})" aria-label="Book ${esc(r.name)}">Book</button>
-        <button type="button" onclick="editClassroom(${i})" aria-label="Edit ${esc(r.name)}">Edit</button>
+        ${isAdmin() ? `<button type="button" onclick="editClassroom(${i})" aria-label="Edit ${esc(r.name)}">Edit</button>
         <button type="button" class="delete" onclick="deleteClassroom('${esc(r.id)}')"
-          aria-label="Delete ${esc(r.name)}" ${deletingRooms.has(r.id) ? 'disabled' : ''}>Delete</button>
+          aria-label="Delete ${esc(r.name)}" ${deletingRooms.has(r.id) ? 'disabled' : ''}>Delete</button>` : ''}
         </div></td></tr>`).join('')
     : tableMessage(6, 'No classrooms yet. Create one above.');
 }
@@ -499,5 +499,19 @@ function tableMessage(columns, message) {
   return `<tr><td colspan="${columns}" class="muted">${esc(message)}</td></tr>`;
 }
 
-loadCustomers();
-loadEquipmentCatalog();
+let currentAccount = null;
+function isAdmin() {
+  return currentAccount?.roles?.includes('ADMIN') === true;
+}
+
+async function initialize() {
+  try {
+    currentAccount = await api('/api/auth/me');
+    $('classroom-admin').hidden = !isAdmin();
+    await Promise.all([loadCustomers(), loadEquipmentCatalog()]);
+  } catch (error) {
+    $('classroom-admin').hidden = true;
+    show('session-msg', error.message, false);
+  }
+}
+initialize();

@@ -1,0 +1,165 @@
+package com.classroombooking.web.security;
+
+import com.classroombooking.application.booking.BookingScheduleService;
+import com.classroombooking.application.booking.BookingService;
+import com.classroombooking.application.classroom.ClassroomService;
+import com.classroombooking.application.customer.CustomerService;
+import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
+import com.classroombooking.application.roomsearch.RoomSearchService;
+import com.classroombooking.domain.model.*;
+import com.classroombooking.web.controller.*;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** Checks real endpoint mappings through the production authorization and CSRF filters. */
+@WebMvcTest({CustomerController.class, ClassroomController.class, RoomSearchController.class,
+        BookingController.class, BookingScheduleController.class, SessionController.class})
+@Import({WebSecurityConfig.class, AccountConfig.class})
+class EndpointAuthorizationTest {
+    private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final String ROOM = "{\"name\":\"Room A\",\"seatingCapacity\":10,\"equipment\":[],\"accessible\":false}";
+    private static final String CUSTOMER = "{\"type\":\"INDIVIDUAL\",\"name\":\"Alice\",\"email\":\"alice@example.test\"}";
+    private static final String BOOKING = """
+            {"customerId":"%s","classroomId":"%s","bookingUserName":"Alice",
+             "bookingUserEmail":"alice@example.test","startsAt":"2027-01-04T09:00:00Z",
+             "endsAt":"2027-01-04T10:00:00Z","minCapacity":1,"equipment":[]}
+            """.formatted(ID, ID);
+    @Autowired MockMvc mvc;
+    @MockitoBean CustomerService customers;
+    @MockitoBean ClassroomService classrooms;
+    @MockitoBean RoomSearchService search;
+    @MockitoBean RoomRequirementsFactory requirements;
+    @MockitoBean BookingService bookings;
+    @MockitoBean BookingScheduleService schedules;
+    @MockitoBean UserDetailsService accounts;
+
+    record Endpoint(String method, String path, String body, boolean adminOnly, int status) {
+        MockHttpServletRequestBuilder request() {
+            return org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .request(HttpMethod.valueOf(method), path).with(csrf())
+                    .contentType("application/json").content(body);
+        }
+    }
+
+    static List<Endpoint> endpoints() {
+        return List.of(
+                new Endpoint("GET", "/api/auth/me", "", false, 200),
+                new Endpoint("GET", "/api/customers", "", false, 200),
+                new Endpoint("POST", "/api/customers", CUSTOMER, false, 201),
+                new Endpoint("GET", "/api/classrooms", "", false, 200),
+                new Endpoint("GET", "/api/equipment", "", false, 200),
+                new Endpoint("GET", "/api/rooms/search?minCapacity=1&startsAt=2027-01-04T09:00:00Z&endsAt=2027-01-04T10:00:00Z", "", false, 200),
+                new Endpoint("POST", "/api/bookings", BOOKING, false, 201),
+                new Endpoint("GET", "/api/bookings/upcoming", "", false, 200),
+                new Endpoint("POST", "/api/classrooms", ROOM, true, 201),
+                new Endpoint("PUT", "/api/classrooms/" + ID, ROOM, true, 200),
+                new Endpoint("DELETE", "/api/classrooms/" + ID, "", true, 204));
+    }
+
+    static Stream<Arguments> permittedEndpoints() {
+        return endpoints().stream().flatMap(endpoint ->
+                (endpoint.adminOnly() ? Stream.of("ADMIN") : Stream.of("STAFF", "ADMIN"))
+                        .map(role -> Arguments.of(endpoint, role)));
+    }
+
+    static Stream<Endpoint> adminEndpoints() {
+        return endpoints().stream().filter(Endpoint::adminOnly);
+    }
+
+    @BeforeEach
+    void responses() {
+        Classroom room = new Classroom(ID, "Room A", 10, Set.of(), false);
+        when(customers.registerIndividual(anyString(), anyString()))
+                .thenReturn(new IndividualCustomer(ID, "Alice", "alice@example.test", 1));
+        when(classrooms.create(anyString(), anyInt(), anyList(), anyBoolean())).thenReturn(room);
+        when(classrooms.update(any(), anyString(), anyInt(), anyList(), anyBoolean())).thenReturn(room);
+        when(requirements.create(anyInt(), any(), anyBoolean())).thenReturn(new RoomRequirements(1, Set.of(), false));
+        when(bookings.createBooking(any())).thenReturn(new Booking(ID, ID, ID, ID,
+                OffsetDateTime.parse("2027-01-04T09:00:00Z"), OffsetDateTime.parse("2027-01-04T10:00:00Z"), ""));
+    }
+
+    @ParameterizedTest
+    @MethodSource("permittedEndpoints")
+    void supportedRoleCanUseItsEndpoints(Endpoint endpoint, String role) throws Exception {
+        mvc.perform(endpoint.request().with(user("operator@example.test").roles(role)))
+                .andExpect(status().is(endpoint.status()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("endpoints")
+    void anonymousCannotReachBusinessEndpointsEvenWithCsrf(Endpoint endpoint) throws Exception {
+        mvc.perform(endpoint.request()).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Authentication required."));
+        noBusinessCalls();
+    }
+
+    @ParameterizedTest
+    @MethodSource("endpoints")
+    void unsupportedRoleCannotUseBusinessEndpoints(Endpoint endpoint) throws Exception {
+        mvc.perform(endpoint.request().with(user("other@example.test").roles("OTHER")))
+                .andExpect(status().isForbidden());
+        noBusinessCalls();
+    }
+
+    @ParameterizedTest
+    @MethodSource("adminEndpoints")
+    void staffCannotChangeClassrooms(Endpoint endpoint) throws Exception {
+        mvc.perform(endpoint.request().with(user("staff@example.test").roles("STAFF")))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("Access denied."));
+        noBusinessCalls();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,/api/unknown", "POST,/api/accounts", "GET,/api/accounts", "PUT,/api/customers",
+            "POST,/api/equipment", "POST,/api/rooms/search", "PATCH,/api/classrooms/1",
+            "GET,/api/classrooms/1", "DELETE,/api/classrooms/1/extra", "POST,/app.js", "HEAD,/api/customers"})
+    void evenAdministratorsCannotUseUnlistedRoutesOrMethods(String method, String path) throws Exception {
+        mvc.perform(request(HttpMethod.valueOf(method), path).with(user("admin").roles("ADMIN"))
+                        .with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        noBusinessCalls();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/app.js", "/styles.css", "/login", "/login?error", "/api/auth/csrf"})
+    void publicResourcesAreExplicitlyAvailable(String path) throws Exception {
+        mvc.perform(get(path)).andExpect(status().isOk());
+    }
+
+    @Test
+    void authenticationAndCsrfRemainRequiredForLogoutAndWrites() throws Exception {
+        mvc.perform(post("/logout").with(csrf()).accept("application/json")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/classrooms").with(user("admin").roles("ADMIN"))
+                        .contentType("application/json").content(ROOM))
+                .andExpect(status().isForbidden());
+        noBusinessCalls();
+    }
+
+    private void noBusinessCalls() {
+        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules);
+    }
+}
