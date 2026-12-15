@@ -43,7 +43,7 @@ async function logout() {
     input.name = csrf.parameterName;
     input.value = csrf.token;
     form.submit();
-  } catch (error) { show('session-msg', error.message); }
+  } catch (error) { show('session-msg', error.message, false); }
 }
 
 async function api(url, options = {}) {

@@ -24,6 +24,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -156,6 +161,36 @@ class EndpointAuthorizationTest {
         mvc.perform(post("/api/classrooms").with(user("admin").roles("ADMIN"))
                         .contentType("application/json").content(ROOM))
                 .andExpect(status().isForbidden());
+        noBusinessCalls();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"STAFF", "ADMIN"})
+    void authenticatedSessionCanLogoutAndLosesProtectedAccess(String role) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken("operator@example.test", null,
+                AuthorityUtils.createAuthorityList("ROLE_" + role)));
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+
+        // Load authentication from a stored session, not a request-local mock user.
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
+        mvc.perform(post("/logout").session(session)).andExpect(status().isForbidden());
+        org.junit.jupiter.api.Assertions.assertFalse(session.isInvalid());
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
+        mvc.perform(post("/logout").session(session).with(csrf()))
+                .andExpect(redirectedUrl("/login?logout"));
+        org.junit.jupiter.api.Assertions.assertTrue(session.isInvalid());
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+        noBusinessCalls();
+    }
+
+    @Test
+    void csrfSessionWithoutAuthenticationCannotLogout() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(post("/logout").session(session).with(csrf()).accept("application/json"))
+                .andExpect(status().isUnauthorized());
+        org.junit.jupiter.api.Assertions.assertFalse(session.isInvalid());
         noBusinessCalls();
     }
 

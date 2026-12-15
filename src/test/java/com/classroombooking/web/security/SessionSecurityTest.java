@@ -2,6 +2,8 @@ package com.classroombooking.web.security;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -37,10 +39,11 @@ class SessionSecurityTest {
         String hash = passwords.encode(PASSWORD);
         when(accounts.loadUserByUsername(anyString())).thenAnswer(invocation -> {
             String username = invocation.getArgument(0);
-            if (!username.equals("staff@example.test") && !username.equals("disabled@example.test")) {
+            if (!username.equals("staff@example.test") && !username.equals("admin@example.test")
+                    && !username.equals("disabled@example.test")) {
                 throw new UsernameNotFoundException("Invalid credentials.");
             }
-            return User.withUsername(username).password(hash).roles("STAFF")
+            return User.withUsername(username).password(hash).roles(username.startsWith("admin") ? "ADMIN" : "STAFF")
                     .disabled(username.startsWith("disabled")).build();
         });
     }
@@ -57,8 +60,10 @@ class SessionSecurityTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"_csrf\"")));
     }
 
-    @Test
-    void loginRotatesSessionExposesOnlyIdentityAndLogoutRevokesAccess() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"STAFF", "ADMIN"})
+    void loginRotatesSessionExposesOnlyIdentityAndLogoutRevokesAccess(String role) throws Exception {
+        String username = role.toLowerCase(java.util.Locale.ROOT) + "@example.test";
         MvcResult csrfResult = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
                 .andExpect(header().string("Pragma", "no-cache"))
@@ -66,13 +71,13 @@ class SessionSecurityTest {
         MockHttpSession session = (MockHttpSession) csrfResult.getRequest().getSession(false);
         String oldId = session.getId();
         JsonNode token = json.readTree(csrfResult.getResponse().getContentAsString());
-        mvc.perform(post("/login").session(session).param("username", "staff@example.test")
+        mvc.perform(post("/login").session(session).param("username", username)
                         .param("password", PASSWORD).param(token.get("parameterName").asText(), token.get("token").asText()))
                 .andExpect(redirectedUrl("/"));
         assertNotEquals(oldId, session.getId());
         mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value("staff@example.test"))
-                .andExpect(jsonPath("$.roles[0]").value("STAFF"))
+                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.roles[0]").value(role))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))

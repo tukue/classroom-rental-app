@@ -48,7 +48,8 @@ public class WebSecurityConfig {
                             }
                         }))
                 .logout(logout -> logout
-                        // LogoutFilter runs before endpoint authorization, so require a session here.
+                        // SecurityContextHolderFilter runs first and makes session authentication available.
+                        // LogoutFilter runs before endpoint authorization, so enforce this guard here.
                         .logoutRequestMatcher(new AndRequestMatcher(
                                 PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/logout"),
                                 request -> {
