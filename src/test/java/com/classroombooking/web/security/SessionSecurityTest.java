@@ -65,10 +65,12 @@ class SessionSecurityTest {
         String policy = "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
         mvc.perform(get("/login")).andExpect(status().isOk())
                 .andExpect(header().string("Content-Security-Policy", policy))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
                 .andExpect(header().string("Permissions-Policy", "camera=(), microphone=(), geolocation=()"));
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
                 .andExpect(header().string("Content-Security-Policy", policy))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
                 .andExpect(header().string("Permissions-Policy", "camera=(), microphone=(), geolocation=()"));
         mvc.perform(post("/login")).andExpect(status().isForbidden())
