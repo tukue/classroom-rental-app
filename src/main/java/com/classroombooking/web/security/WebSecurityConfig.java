@@ -18,7 +18,10 @@ public class WebSecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
                 // Keep identity and CSRF responses out of browser/proxy caches.
-                .headers(headers -> headers.cacheControl(Customizer.withDefaults()))
+                .headers(headers -> headers
+                        .cacheControl(Customizer.withDefaults())
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(
+                                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")))
                 .authorizeHttpRequests(access -> access
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()

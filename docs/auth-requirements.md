@@ -143,6 +143,21 @@ an explicit allowlist. Hiding a frontend control is not an authorization check.
 | SEC-07 | Limit authentication abuse. | Add configurable login throttling with documented limits and recovery behavior. Test repeated failures and recovery without exposing whether an account exists. |
 | SEC-08 | Preserve migration and data integrity. | Add new migrations rather than rewriting applied migrations; verify clean installation, upgrade, repeat startup, and preservation of existing records. |
 
+### Browser content restrictions
+
+The security filter chain sends an enforced `Content-Security-Policy` on login and API
+responses, including access failures:
+
+```text
+object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+```
+
+This blocks embedded plugin content, external base URLs, framing by any origin, and form
+submissions to other origins. Existing same-origin login and logout forms remain supported.
+This is a partial policy: scripts and styles remain unrestricted because the current UI uses
+inline event handlers and styles. A strict script policy requires a separate frontend change;
+this increment does not claim complete protection against cross-site scripting.
+
 ## Gradual delivery and acceptance gates
 
 Complete and review each increment independently. Planned work is not implied by the presence
