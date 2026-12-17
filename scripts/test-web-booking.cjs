@@ -27,7 +27,12 @@ async function setup({customers = [alice], booking, search, onRequest, roles = [
   }
   const calls = [];
   const redirects = [];
-  const context = vm.createContext({URLSearchParams, console,
+  let currentTime = Date.parse('2026-12-17T12:00:00Z');
+  class TestDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [currentTime])); }
+    static now() { return currentTime; }
+  }
+  const context = vm.createContext({URLSearchParams, console, Date: TestDate,
     window: {location: {assign: url => redirects.push(url)}},
     document: {
       getElementById: element,
@@ -65,7 +70,7 @@ async function setup({customers = [alice], booking, search, onRequest, roles = [
   element('b-name').value = 'Alice';
   element('b-email').value = alice.email;
   await tick();
-  return {context, element, calls, redirects};
+  return {context, element, calls, redirects, setNow: value => { currentTime = Date.parse(value); }};
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function selectRoom(app) {
@@ -397,4 +402,33 @@ test('identity lookup failure keeps management controls hidden', async () => {
   await tick();
   assert.equal(app.element('classroom-admin').hidden, true);
   assert.match(app.element('session-msg').textContent, /Unavailable/);
+});
+
+
+test('past Stockholm start is rejected before searching or selecting a room', async () => {
+  const app = await setup();
+  app.setNow('2027-01-04T08:00:01Z');
+  // 09:00 Stockholm is 08:00 UTC in January.
+  await app.context.searchRooms();
+  assert.match(app.element('s-msg').textContent, /not in the past/);
+  assert.equal(app.calls.filter(c => c.url.startsWith('/api/rooms/search?')).length, 0);
+  assert.equal(app.element('b-room-id').value, '');
+});
+
+test('start that passes while completing the form is rejected before posting', async () => {
+  const app = await setup();
+  await selectRoom(app);
+  app.setNow('2027-01-04T08:00:01Z');
+  await app.context.createBooking();
+  assert.match(app.element('b-msg').textContent, /not in the past/);
+  assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 0);
+  assert.equal(app.element('b-submit').disabled, false);
+});
+
+test('future Stockholm start is accepted independently of browser timezone', async () => {
+  const app = await setup();
+  app.setNow('2027-01-04T07:59:59Z');
+  await selectRoom(app);
+  await app.context.createBooking();
+  assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 1);
 });
