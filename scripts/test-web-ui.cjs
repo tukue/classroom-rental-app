@@ -312,6 +312,60 @@ async function run() {
   await command('Page.navigate', {url:base});
   await until(() => evaluate(() => location.pathname === '/login'), 'logged-out app is protected');
   console.log('PASS logout revokes session and protects the app');
+
+  await until(() => evaluate(() => document.readyState === 'complete' && !!document.querySelector('#username')), 'staff login form');
+  await fill('#username', process.env.WEB_SMOKE_STAFF_EMAIL);
+  await fill('#password', process.env.BOOTSTRAP_ADMIN_PASSWORD);
+  await click('button[type="submit"]');
+  await waitText('#c-list', 'Alice');
+  await nav('classrooms');
+  await waitText('#r-list', 'Training Room 01');
+  assert.equal(await evaluate(() => document.querySelector('#classroom-admin').hidden), true);
+  assert.equal(await evaluate(() => getComputedStyle(document.querySelector('#classroom-admin')).display), 'none');
+  assert.equal(await evaluate(() => document.querySelectorAll('#r-list [onclick^="editClassroom"], #r-list [onclick^="deleteClassroom"]').length), 0);
+  const denied = await evaluate(async () => {
+    const before = await fetch('/api/classrooms').then(r => r.json());
+    const csrf = await fetch('/api/auth/csrf').then(r => r.json());
+    const body = JSON.stringify({name:'Denied staff room', seatingCapacity:5, equipment:[], accessible:false});
+    const statuses = [];
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      const path = '/api/classrooms' + (method === 'POST' ? '' : '/' + before[0].id);
+      statuses.push((await fetch(path, {method, headers:{'Content-Type':'application/json', [csrf.headerName]:csrf.token}, body})).status);
+    }
+    const after = await fetch('/api/classrooms').then(r => r.json());
+    return {statuses, unchanged: JSON.stringify(before) === JSON.stringify(after)};
+  });
+  assert.deepEqual(denied, {statuses:[403,403,403], unchanged:true});
+  await nav('customers');
+  await fill('#c-name', 'Casey');
+  await fill('#c-email', 'casey@example.test');
+  await click('#c-submit');
+  await waitText('#c-msg', 'Customer registered');
+  await nav('search');
+  await fill('#s-cap', '1');
+  await fill('#s-eq', '');
+  await fill('#s-acc', 'false');
+  await fill('#s-start', '2027-01-04T14:00');
+  await fill('#s-end', '2027-01-04T15:00');
+  await click('#s-submit');
+  await waitText('#s-list', 'Training Room 01');
+  await click('#s-list button');
+  await until(() => evaluate(() => !document.querySelector('#b-submit').disabled), 'staff booking customers');
+  await evaluate(() => {
+    const select = document.querySelector('#b-customer');
+    select.value = [...select.options].find(option => option.textContent.includes('casey@example.test')).value;
+  });
+  await fill('#b-name', 'Casey');
+  await fill('#b-email', 'casey@example.test');
+  await fill('#b-comments', 'Staff booking');
+  await click('#b-submit');
+  await waitText('#booking-confirmation', 'Booking confirmed');
+  await nav('schedule');
+  await waitText('#sc-list', 'Staff booking');
+  await click('#logout-form button');
+  await until(() => evaluate(() => location.pathname === '/login'), 'staff logout');
+  assert.equal(await evaluate(async () => (await fetch('/api/auth/me')).status), 401);
+  console.log('PASS staff read/book/register permissions, hidden admin controls, denied direct writes, and logout');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   socket?.close();

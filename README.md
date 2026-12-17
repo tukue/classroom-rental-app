@@ -251,10 +251,14 @@ returns the CSRF header name, parameter name, and token for the current session.
 and business writes require CSRF; the frontend sends the token automatically and obtains a
 fresh token after login. Logout uses `POST /logout`. Sessions are held in memory and lost on restart.
 
-This increment authenticates all accounts equally: **STAFF and ADMIN currently have the same
-access to existing application operations**. Role-specific permissions, account management,
-booking attribution, and throttling remain later increments. Keep access restricted to trusted
-users until those controls are complete. The console remains a privileged local tool.
+STAFF and ADMIN can register customers, browse classrooms/equipment, search availability,
+create bookings, and view schedules. **Only ADMIN can create, edit, or delete classrooms.**
+Unlisted endpoints and HTTP methods are denied. Staff do not see classroom management controls;
+permissions are enforced on the server even when requests are made directly.
+
+Account management, session revocation after account changes, booking attribution, and login
+throttling remain later increments. The console remains a privileged local tool independent
+of web roles. See the [authorization requirements](docs/auth-requirements.md) for the endpoint policy.
 
 ## Console features
 

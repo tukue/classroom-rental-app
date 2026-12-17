@@ -61,6 +61,7 @@ class WebDatabaseIntegrationTest {
     private RestTemplate http;
     @Autowired private AccountStore accounts;
     private String loginEmail;
+    private String staffEmail;
     private static final String LOGIN_PASSWORD = "isolated-test-password";
 
     @BeforeEach
@@ -73,6 +74,7 @@ class WebDatabaseIntegrationTest {
     @AfterEach
     void removeAccount() {
         if (loginEmail != null) jdbc.update("DELETE FROM staff_accounts WHERE username = ?", loginEmail);
+        if (staffEmail != null) jdbc.update("DELETE FROM staff_accounts WHERE username = ?", staffEmail);
     }
 
     @Autowired
@@ -206,6 +208,42 @@ class WebDatabaseIntegrationTest {
         assertEquals(201, adjacentFirst.getStatusCode().value());
         assertEquals(201, adjacentSecond.getStatusCode().value());
         assertEquals(3, countBookings(roomId, "2027-01-04T09:00:00Z", "2027-01-04T12:00:00Z"));
+    }
+
+    @Test
+    void staffCanRegisterAndBookButDeniedClassroomWritesLeaveDatabaseUnchanged() {
+        testSuffix = UUID.randomUUID().toString();
+        staffEmail = "staff-" + testSuffix + "@example.test";
+        accounts.create(staffEmail, LOGIN_PASSWORD, "STAFF");
+        RestTemplate staff = SessionTestClient.login(url(""), staffEmail, LOGIN_PASSWORD);
+        Map<String, Object> room = createClassroom(tutoringRoomName(testSuffix), 3);
+        String roomId = room.get("id").toString();
+        var registered = staff.exchange(url("/api/customers"), HttpMethod.POST,
+                new HttpEntity<>(Map.of("type", "INDIVIDUAL", "name", "Staff Customer",
+                        "email", learnerEmail(testSuffix))), MAP);
+        assertEquals(201, registered.getStatusCode().value());
+        String customerId = registered.getBody().get("id").toString();
+        var created = staff.exchange(url("/api/bookings"), HttpMethod.POST,
+                new HttpEntity<>(booking(customerId, roomId, "2027-01-04T13:00:00Z",
+                        "2027-01-04T14:00:00Z", "contact-" + testSuffix + "@example.test")), MAP);
+        assertEquals(201, created.getStatusCode().value());
+        assertEquals(1, countBookings(roomId, "2027-01-04T13:00:00Z", "2027-01-04T14:00:00Z"));
+        assertEquals(200, staff.getForEntity(url("/api/bookings/upcoming?scope=all"), String.class)
+                .getStatusCode().value());
+
+        int countBefore = jdbc.queryForObject("SELECT count(*) FROM classrooms", Integer.class);
+        Map<String, Object> mutation = Map.of("name", "Denied staff change", "seatingCapacity", 5,
+                "equipment", List.of(), "accessible", false);
+        for (HttpMethod method : List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE)) {
+            String path = "/api/classrooms" + (method == HttpMethod.POST ? "" : "/" + roomId);
+            var denied = staff.exchange(url(path), method, new HttpEntity<>(mutation), MAP);
+            assertEquals(403, denied.getStatusCode().value());
+            assertEquals("Access denied.", denied.getBody().get("error"));
+        }
+        assertEquals(countBefore, jdbc.queryForObject("SELECT count(*) FROM classrooms", Integer.class));
+        assertEquals(tutoringRoomName(testSuffix), jdbc.queryForObject(
+                "SELECT name FROM classrooms WHERE classroom_id = ?", String.class, UUID.fromString(roomId)));
+        assertEquals(200, staff.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
     }
 
     private ResponseEntity<Map<String, Object>> concurrentPost(CountDownLatch ready, CountDownLatch start,
