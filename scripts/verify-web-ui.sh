@@ -51,5 +51,18 @@ done
 web_port=$(sed -nE 's/.*Tomcat started on port ([0-9]+).*/\1/p' "$run_dir/app.log" | tail -1)
 if [[ -z "$web_port" ]]; then cat "$run_dir/app.log"; exit 1; fi
 export WEB_SMOKE_URL="http://127.0.0.1:$web_port"
+# Provision a separate staff fixture in this isolated database after admin bootstrap completes.
+for ((attempt=0; attempt<30; attempt++)); do
+    admin_ready=$("${compose[@]}" exec -T database psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc \
+        "SELECT count(*) FROM staff_accounts WHERE username = 'browser-admin@example.test'")
+    if [[ "$admin_ready" == 1 ]]; then break; fi
+    sleep 1
+done
+if [[ "$admin_ready" != 1 ]]; then cat "$run_dir/app.log"; exit 1; fi
+"${compose[@]}" exec -T database psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c \
+    "INSERT INTO staff_accounts (username, password_hash, role)
+     SELECT 'browser-staff@example.test', password_hash, 'STAFF' FROM staff_accounts
+     WHERE username = 'browser-admin@example.test'"
+export WEB_SMOKE_STAFF_EMAIL=browser-staff@example.test
 node scripts/test-web-ui.cjs
 printf 'Browser logs: %s\n' "$run_dir"

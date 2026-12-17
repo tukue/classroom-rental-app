@@ -9,7 +9,7 @@ const script = readFileSync(path.join(__dirname, '../src/main/resources/static/a
 const room = {id: 'room-1', name: 'Room A', seatingCapacity: 20, accessible: true, equipment: []};
 const alice = {id: 'alice-1', name: 'Alice', email: 'alice@example.test', customerNumber: 1};
 
-function setup({customers = [alice], booking, search, onRequest} = {}) {
+async function setup({customers = [alice], booking, search, onRequest, roles = ['ADMIN']} = {}) {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
@@ -27,7 +27,12 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
   }
   const calls = [];
   const redirects = [];
-  const context = vm.createContext({URLSearchParams, console,
+  let currentTime = Date.parse('2026-12-17T12:00:00Z');
+  class TestDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [currentTime])); }
+    static now() { return currentTime; }
+  }
+  const context = vm.createContext({URLSearchParams, console, Date: TestDate,
     window: {location: {assign: url => redirects.push(url)}},
     document: {
       getElementById: element,
@@ -41,7 +46,8 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
         if (response) return response;
       }
       let body;
-      if (url === '/api/auth/csrf') body = {headerName:'X-CSRF-TOKEN', parameterName:'_csrf', token:'test-csrf'};
+      if (url === '/api/auth/me') body = {username:'operator@example.test', roles};
+      else if (url === '/api/auth/csrf') body = {headerName:'X-CSRF-TOKEN', parameterName:'_csrf', token:'test-csrf'};
       else if (url === '/api/customers') body = customers;
       else if (url === '/api/classrooms') body = [room];
       else if (url === '/api/equipment') body = [];
@@ -63,7 +69,8 @@ function setup({customers = [alice], booking, search, onRequest} = {}) {
   element('s-end').value = '2027-01-04T10:00';
   element('b-name').value = 'Alice';
   element('b-email').value = alice.email;
-  return {context, element, calls, redirects};
+  await tick();
+  return {context, element, calls, redirects, setNow: value => { currentTime = Date.parse(value); }};
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function selectRoom(app) {
@@ -73,7 +80,7 @@ async function selectRoom(app) {
 }
 
 test('classroom inventory offers Book and opens availability for that room', async () => {
-  const app = setup();
+  const app = await setup();
   await app.context.loadClassrooms();
   assert.match(app.element('r-list').innerHTML, /bookClassroom\(0\).*Book/);
   app.context.bookClassroom(0);
@@ -87,7 +94,7 @@ test('classroom inventory offers Book and opens availability for that room', asy
 test('booking posts Alice and searched criteria once, then keeps confirmation visible with room name instead of UUID', async () => {
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
-  const app = setup({booking: () => pending});
+  const app = await setup({booking: () => pending});
   await selectRoom(app);
   const first = app.context.createBooking();
   await app.context.createBooking();
@@ -111,7 +118,7 @@ test('booking posts Alice and searched criteria once, then keeps confirmation vi
 });
 
 test('changing search dates invalidates room selection before booking', async () => {
-  const app = setup();
+  const app = await setup();
   await selectRoom(app);
   app.element('s-start').value = '2027-01-05T09:00';
   app.element('search-form').listeners.input();
@@ -121,7 +128,7 @@ test('changing search dates invalidates room selection before booking', async ()
 });
 
 test('booking conflict preserves contact values and displays server error', async () => {
-  const app = setup({booking: async () => ({ok: false, status: 409,
+  const app = await setup({booking: async () => ({ok: false, status: 409,
     json: async () => ({error: 'The selected classroom is already booked for that time.'})})});
   await selectRoom(app);
   await app.context.createBooking();
@@ -132,14 +139,14 @@ test('booking conflict preserves contact values and displays server error', asyn
 });
 
 test('no registered customers prevents confirmation and explains registration', async () => {
-  const app = setup({customers: []});
+  const app = await setup({customers: []});
   await selectRoom(app);
   assert.equal(app.element('b-submit').disabled, true);
   assert.match(app.element('b-msg').textContent, /Register a customer/);
 });
 
 test('end before start prevents availability request', async () => {
-  const app = setup();
+  const app = await setup();
   app.element('s-end').value = '2027-01-04T08:00';
   await app.context.searchRooms();
   assert.equal(app.calls.filter(c => c.url.startsWith('/api/rooms/search?')).length, 0);
@@ -148,7 +155,7 @@ test('end before start prevents availability request', async () => {
 
 test('outdated search response cannot restore invalidated room choices', async () => {
   let finish;
-  const app = setup({search: () => new Promise(resolve => { finish = resolve; })});
+  const app = await setup({search: () => new Promise(resolve => { finish = resolve; })});
   const pending = app.context.searchRooms();
   app.element('search-form').listeners.input();
   finish([room]);
@@ -157,8 +164,8 @@ test('outdated search response cannot restore invalidated room choices', async (
 });
 
 
-test('Stockholm conversion handles winter/summer and rejects skipped/repeated times', () => {
-  const {context} = setup();
+test('Stockholm conversion handles winter/summer and rejects skipped/repeated times', async () => {
+  const {context} = await setup();
   assert.equal(context.iso('2027-01-04T09:00'), '2027-01-04T08:00:00.000Z');
   assert.equal(context.iso('2027-07-10T09:00'), '2027-07-10T07:00:00.000Z');
   assert.throws(() => context.iso('2027-03-28T02:30'), /does not exist/);
@@ -169,7 +176,7 @@ test('Stockholm conversion handles winter/summer and rejects skipped/repeated ti
 });
 
 test('failed customer registration preserves values and allows retry', async () => {
-  const app = setup({onRequest: async (url, options) => {
+  const app = await setup({onRequest: async (url, options) => {
     if (url === '/api/customers' && options.method === 'POST') return {ok:false, json:async () => ({error:'Email already exists.'})};
   }});
   app.element('c-name').value = 'Alice';
@@ -184,7 +191,7 @@ test('failed customer registration preserves values and allows retry', async () 
 test('repeated registration clicks post only once while pending', async () => {
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
-  const app = setup({onRequest: (url, options) => {
+  const app = await setup({onRequest: (url, options) => {
     if (url === '/api/customers' && options.method === 'POST') return pending;
   }});
   const first = app.context.registerCustomer();
@@ -196,7 +203,7 @@ test('repeated registration clicks post only once while pending', async () => {
 });
 
 test('classroom editing sends PUT and keeps edited values after a failure', async () => {
-  const app = setup({onRequest: async (url, options) => {
+  const app = await setup({onRequest: async (url, options) => {
     if (options.method === 'PUT') return {ok:false,json:async () => ({error:'Classroom not found.'})};
   }});
   await app.context.loadClassrooms();
@@ -213,7 +220,7 @@ test('classroom editing sends PUT and keeps edited values after a failure', asyn
 
 for (const scope of ['all', 'classroom', 'customer']) {
   test('schedule scope ' + scope + ' uses names and selects IDs internally', async () => {
-    const app = setup();
+    const app = await setup();
     app.element('sc-scope').value = scope;
     await app.context.scopeChanged();
     const query = app.calls.find(c => c.url.startsWith('/api/bookings/upcoming')).url;
@@ -228,7 +235,7 @@ for (const scope of ['all', 'classroom', 'customer']) {
 
 test('registering during booking returns to the selected room with new customer selected', async () => {
   const customers = [];
-  const app = setup({customers, onRequest: async (url, options) => {
+  const app = await setup({customers, onRequest: async (url, options) => {
     if (url === '/api/customers' && options.method === 'POST') {
       customers.push(alice);
       return {ok:true,status:201,json:async () => alice};
@@ -245,7 +252,7 @@ test('registering during booking returns to the selected room with new customer 
 });
 
 test('schedule directory failure enables Load for recovery', async () => {
-  const app = setup({onRequest: async url => {
+  const app = await setup({onRequest: async url => {
     if (url === '/api/classrooms') return {ok:false,json:async () => ({error:'Temporarily unavailable.'})};
   }});
   await app.context.scopeChanged();
@@ -256,7 +263,7 @@ test('schedule directory failure enables Load for recovery', async () => {
 
 test('filtered availability keeps full-directory classroom number in confirmation', async () => {
   const firstRoom = {...room, id:'room-other', name:'Room 01'};
-  const app = setup({onRequest: async url => {
+  const app = await setup({onRequest: async url => {
     if (url === '/api/classrooms') return {ok:true,status:200,json:async () => [firstRoom, room]};
   }});
   await selectRoom(app);
@@ -267,7 +274,7 @@ test('filtered availability keeps full-directory classroom number in confirmatio
 });
 
 test('equipment suggestions expose whiteboard and match both form hints', async () => {
-  const app = setup({onRequest: async url => {
+  const app = await setup({onRequest: async url => {
     if (url === '/api/equipment') return {ok:true,status:200,json:async () => [
       {id:'whiteboard',name:'WHITEBOARD'}, {id:'projector',name:'PROJECTOR'}]};
   }});
@@ -279,7 +286,7 @@ test('equipment suggestions expose whiteboard and match both form hints', async 
 
 test('equipment catalog failure offers a working retry', async () => {
   let requests = 0;
-  const app = setup({onRequest: async url => {
+  const app = await setup({onRequest: async url => {
     if (url === '/api/equipment') {
       if (++requests === 1) return {ok:false,json:async () => ({error:'Unavailable'})};
       return {ok:true,status:200,json:async () => [{id:'whiteboard',name:'WHITEBOARD'}]};
@@ -293,7 +300,7 @@ test('equipment catalog failure offers a working retry', async () => {
 });
 
 test('empty availability leaves no room selected for booking', async () => {
-  const app = setup({search: async () => []});
+  const app = await setup({search: async () => []});
   await app.context.searchRooms();
   assert.match(app.element('s-list').innerHTML, /No available rooms/);
   assert.equal(app.element('b-room-id').value, '');
@@ -303,7 +310,7 @@ test('empty availability leaves no room selected for booking', async () => {
 test('repeated classroom save clicks post only once while pending', async () => {
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
-  const app = setup({onRequest: (url, options) => {
+  const app = await setup({onRequest: (url, options) => {
     if (url === '/api/classrooms' && options.method === 'POST') return pending;
   }});
   const first = app.context.createClassroom();
@@ -317,7 +324,7 @@ test('repeated classroom save clicks post only once while pending', async () => 
 
 
 test('writes send the server CSRF token while reads do not request one', async () => {
-  const app = setup();
+  const app = await setup();
   await tick();
   assert.equal(app.calls.some(c => c.url === '/api/auth/csrf'), false);
   await app.context.api('/api/customers', {method:'POST', body:'{}'});
@@ -327,7 +334,7 @@ test('writes send the server CSRF token while reads do not request one', async (
 
 test('failed CSRF loading prevents a write and allows a later retry', async () => {
   let fail = true;
-  const app = setup({onRequest: url => {
+  const app = await setup({onRequest: url => {
     if (url === '/api/auth/csrf' && fail) return {ok:false, status:503};
   }});
   await assert.rejects(app.context.api('/api/customers', {method:'POST'}), /secure request/);
@@ -339,10 +346,12 @@ test('failed CSRF loading prevents a write and allows a later retry', async () =
 
 for (const status of [401, 403]) {
   test('expired session returns to login after HTTP ' + status, async () => {
-    const app = setup({onRequest: url => {
-      if (url === '/api/auth/me') return {ok:false, status:401};
+    let expired = false;
+    const app = await setup({onRequest: url => {
+      if (expired && url === '/api/auth/me') return {ok:false, status:401};
       if (url === '/api/expired') return {ok:false, status};
     }});
+    expired = true;
     await assert.rejects(app.context.api('/api/expired', {method:'POST'}), /session has ended/);
     assert.deepEqual(app.redirects, ['/login']);
   });
@@ -350,7 +359,7 @@ for (const status of [401, 403]) {
 
 test('new customers keep existing permanent numbers in the directory, booking and schedule', async () => {
   const customers = [{...alice, customerNumber: 6}];
-  const app = setup({customers});
+  const app = await setup({customers});
   await app.context.loadCustomers();
   assert.match(app.element('c-list').innerHTML, /<td>6<\/td><td>Alice<\/td>/);
   customers.push({id:'aaron-2', name:'Aaron', email:'aaron@example.test', customerNumber:7});
@@ -365,4 +374,119 @@ test('new customers keep existing permanent numbers in the directory, booking an
   await app.context.scopeChanged();
   await app.context.loadSchedule();
   assert.match(app.element('sc-list').innerHTML, /6 — Alice/);
+});
+
+
+test('staff can book classrooms but cannot see inventory management controls', async () => {
+  const app = await setup({roles:['STAFF']});
+  await tick();
+  await app.context.loadClassrooms();
+  assert.equal(app.element('classroom-admin').hidden, true);
+  assert.match(app.element('r-list').innerHTML, /bookClassroom/);
+  assert.doesNotMatch(app.element('r-list').innerHTML, /editClassroom|deleteClassroom/);
+});
+
+test('administrators see classroom management after identity loads', async () => {
+  const app = await setup();
+  await tick();
+  await app.context.loadClassrooms();
+  assert.equal(app.element('classroom-admin').hidden, false);
+  assert.match(app.element('r-list').innerHTML, /editClassroom/);
+  assert.match(app.element('r-list').innerHTML, /deleteClassroom/);
+});
+
+test('identity lookup failure keeps management controls hidden', async () => {
+  const app = await setup({onRequest: url => {
+    if (url === '/api/auth/me') return {ok:false, status:503, json:async () => ({error:'Unavailable'})};
+  }});
+  await tick();
+  assert.equal(app.element('classroom-admin').hidden, true);
+  assert.match(app.element('session-msg').textContent, /Unavailable/);
+});
+
+
+test('past Stockholm start is rejected before searching or selecting a room', async () => {
+  const app = await setup();
+  app.setNow('2027-01-04T08:00:01Z');
+  // 09:00 Stockholm is 08:00 UTC in January.
+  await app.context.searchRooms();
+  assert.match(app.element('s-msg').textContent, /not in the past/);
+  assert.equal(app.calls.filter(c => c.url.startsWith('/api/rooms/search?')).length, 0);
+  assert.equal(app.element('b-room-id').value, '');
+});
+
+test('start that passes while completing the form is rejected before posting', async () => {
+  const app = await setup();
+  await selectRoom(app);
+  app.setNow('2027-01-04T08:00:01Z');
+  await app.context.createBooking();
+  assert.match(app.element('b-msg').textContent, /not in the past/);
+  assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 0);
+  assert.equal(app.element('b-submit').disabled, false);
+});
+
+test('future Stockholm start is accepted independently of browser timezone', async () => {
+  const app = await setup();
+  app.setNow('2027-01-04T07:59:59Z');
+  await selectRoom(app);
+  await app.context.createBooking();
+  assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 1);
+});
+
+for (const [label, start, end] of [
+  ['yesterday', '2027-01-03T09:00', '2027-01-03T10:00'],
+  ['earlier today', '2027-01-04T08:00', '2027-01-04T10:00']
+]) {
+  test(`${label} is rejected without fetching availability`, async () => {
+    const app = await setup();
+    app.setNow('2027-01-04T08:00:00Z');
+    app.element('s-start').value = start;
+    app.element('s-end').value = end;
+    await app.context.searchRooms();
+    assert.match(app.element('s-msg').textContent, /not in the past/);
+    assert.equal(app.calls.filter(c => c.url.startsWith('/api/rooms/search?')).length, 0);
+    assert.equal(app.element('s-submit').disabled, false);
+  });
+}
+
+test('start at the exact current instant passes both UI checks', async () => {
+  const app = await setup();
+  app.setNow('2027-01-04T08:00:00Z');
+  await selectRoom(app);
+  await app.context.createBooking();
+  const post = app.calls.find(c => c.url === '/api/bookings');
+  assert.ok(post);
+  assert.equal(JSON.parse(post.options.body).startsAt, '2027-01-04T08:00:00.000Z');
+});
+
+for (const [label, now, allowed] of [
+  ['future', '2027-07-04T06:59:59Z', true],
+  ['past', '2027-07-04T07:00:00.001Z', false]
+]) {
+  test(`summer Stockholm start is ${label} using the UTC+02 offset`, async () => {
+    const app = await setup();
+    app.setNow(now);
+    app.element('s-start').value = '2027-07-04T09:00';
+    app.element('s-end').value = '2027-07-04T10:00';
+    await app.context.searchRooms();
+    const searches = app.calls.filter(c => c.url.startsWith('/api/rooms/search?'));
+    assert.equal(searches.length, allowed ? 1 : 0);
+    if (allowed) {
+      assert.equal(new URLSearchParams(searches[0].url.split('?')[1]).get('startsAt'),
+        '2027-07-04T07:00:00.000Z');
+    } else {
+      assert.match(app.element('s-msg').textContent, /not in the past/);
+    }
+  });
+}
+
+test('a rejected past search clears a previously selected future room', async () => {
+  const app = await setup();
+  await selectRoom(app);
+  assert.equal(app.element('b-room-id').value, room.id);
+  app.setNow('2027-01-04T08:00:00.001Z');
+  await app.context.searchRooms();
+  assert.equal(app.element('b-room-id').value, '');
+  await app.context.createBooking();
+  assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 0);
 });

@@ -43,7 +43,7 @@ async function logout() {
     input.name = csrf.parameterName;
     input.value = csrf.token;
     form.submit();
-  } catch (error) { show('session-msg', error.message); }
+  } catch (error) { show('session-msg', error.message, false); }
 }
 
 async function api(url, options = {}) {
@@ -95,6 +95,12 @@ function iso(localValue) {
   if (!candidates.length) throw new Error('That time does not exist in Europe/Stockholm because the clocks change. Choose another time.');
   if (candidates.length > 1) throw new Error('That time occurs twice in Europe/Stockholm because the clocks change. Choose another time.');
   return new Date(candidates[0]).toISOString();
+}
+
+function requireFutureBookingStart(startsAt) {
+  if (Date.parse(startsAt) < Date.now()) {
+    throw new Error('Choose a start time that is not in the past (Europe/Stockholm).');
+  }
 }
 
 /* ---------- Equipment catalog ---------- */
@@ -180,9 +186,9 @@ function renderClassrooms() {
         <td>${r.equipment.map(e => esc(e.name)).join(', ')}</td>
         <td><div class="actions">
         <button type="button" onclick="bookClassroom(${i})" aria-label="Book ${esc(r.name)}">Book</button>
-        <button type="button" onclick="editClassroom(${i})" aria-label="Edit ${esc(r.name)}">Edit</button>
+        ${isAdmin() ? `<button type="button" onclick="editClassroom(${i})" aria-label="Edit ${esc(r.name)}">Edit</button>
         <button type="button" class="delete" onclick="deleteClassroom('${esc(r.id)}')"
-          aria-label="Delete ${esc(r.name)}" ${deletingRooms.has(r.id) ? 'disabled' : ''}>Delete</button>
+          aria-label="Delete ${esc(r.name)}" ${deletingRooms.has(r.id) ? 'disabled' : ''}>Delete</button>` : ''}
         </div></td></tr>`).join('')
     : tableMessage(6, 'No classrooms yet. Create one above.');
 }
@@ -301,6 +307,7 @@ async function searchRooms() {
       startsAt: iso($('s-start').value),
       endsAt: iso($('s-end').value)
     };
+    requireFutureBookingStart(criteria.startsAt);
     if (criteria.startsAt >= criteria.endsAt) {
       throw new Error('Choose an end time after the start time.');
     }
@@ -386,6 +393,8 @@ async function createBooking() {
   bookingInFlight = true;
   $('b-submit').disabled = true;
   try {
+    // Recheck because the selected start may have passed while filling in the form.
+    requireFutureBookingStart(searchedCriteria.startsAt);
     const booking = await api('/api/bookings', { method:'POST', body: JSON.stringify({
       ...searchedCriteria,
       customerId,
@@ -499,5 +508,19 @@ function tableMessage(columns, message) {
   return `<tr><td colspan="${columns}" class="muted">${esc(message)}</td></tr>`;
 }
 
-loadCustomers();
-loadEquipmentCatalog();
+let currentAccount = null;
+function isAdmin() {
+  return currentAccount?.roles?.includes('ADMIN') === true;
+}
+
+async function initialize() {
+  try {
+    currentAccount = await api('/api/auth/me');
+    $('classroom-admin').hidden = !isAdmin();
+    await Promise.all([loadCustomers(), loadEquipmentCatalog()]);
+  } catch (error) {
+    $('classroom-admin').hidden = true;
+    show('session-msg', error.message, false);
+  }
+}
+initialize();
