@@ -30,7 +30,7 @@ public class WebSecurityConfig {
                                 "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"))
                         .permissionsPolicy(permissions -> permissions.policy("camera=(), microphone=(), geolocation=()")))
                 .sessionManagement(session -> session
-                        .sessionFixation(fixation -> fixation.migrateSession()))
+                        .sessionFixation(fixation -> fixation.changeSessionId()))
                 .authorizeHttpRequests(access -> access
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login", "/api/auth/csrf", "/app.js", "/styles.css").permitAll()
