@@ -23,8 +23,14 @@ public class WebSecurityConfig {
                 // Keep identity and CSRF responses out of browser/proxy caches.
                 .headers(headers -> headers
                         .cacheControl(Customizer.withDefaults())
+                        .contentTypeOptions(Customizer.withDefaults())
+                        .referrerPolicy(referrer -> referrer.policy(
+                                org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                         .contentSecurityPolicy(csp -> csp.policyDirectives(
-                                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")))
+                                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"))
+                        .permissionsPolicy(permissions -> permissions.policy("camera=(), microphone=(), geolocation=()")))
+                .sessionManagement(session -> session
+                        .sessionFixation(fixation -> fixation.changeSessionId()))
                 .authorizeHttpRequests(access -> access
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login", "/api/auth/csrf", "/app.js", "/styles.css").permitAll()
@@ -39,9 +45,7 @@ public class WebSecurityConfig {
                         .anyRequest().denyAll())
                 .formLogin(login -> login
                         .defaultSuccessUrl("/", true)
-                        .failureUrl("/login?error")
-                        // Setting formLogin.failureHandler clears the generated page's failure URL.
-                        // Customize the filter instead, preserving the public generated error page.
+                        // Customize the filter to redirect failures while preserving the generated login page.
                         .withObjectPostProcessor(new ObjectPostProcessor<UsernamePasswordAuthenticationFilter>() {
                             @Override
                             public <O extends UsernamePasswordAuthenticationFilter> O postProcess(O filter) {
