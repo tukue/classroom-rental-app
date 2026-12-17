@@ -97,6 +97,12 @@ function iso(localValue) {
   return new Date(candidates[0]).toISOString();
 }
 
+function requireFutureBookingStart(startsAt) {
+  if (Date.parse(startsAt) < Date.now()) {
+    throw new Error('Choose a start time that is not in the past (Europe/Stockholm).');
+  }
+}
+
 /* ---------- Equipment catalog ---------- */
 async function loadEquipmentCatalog() {
   $('equipment-retry').hidden = true;
@@ -301,6 +307,7 @@ async function searchRooms() {
       startsAt: iso($('s-start').value),
       endsAt: iso($('s-end').value)
     };
+    requireFutureBookingStart(criteria.startsAt);
     if (criteria.startsAt >= criteria.endsAt) {
       throw new Error('Choose an end time after the start time.');
     }
@@ -386,6 +393,8 @@ async function createBooking() {
   bookingInFlight = true;
   $('b-submit').disabled = true;
   try {
+    // Recheck because the selected start may have passed while filling in the form.
+    requireFutureBookingStart(searchedCriteria.startsAt);
     const booking = await api('/api/bookings', { method:'POST', body: JSON.stringify({
       ...searchedCriteria,
       customerId,

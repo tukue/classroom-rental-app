@@ -60,6 +60,22 @@ class SessionSecurityTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"_csrf\"")));
     }
 
+    @Test
+    void browserSecurityPolicyCoversLoginAndApiResponses() throws Exception {
+        String policy = "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+        mvc.perform(get("/login")).andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy", policy));
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
+                .andExpect(header().string("Content-Security-Policy", policy));
+        mvc.perform(post("/login")).andExpect(status().isForbidden())
+                .andExpect(header().string("Content-Security-Policy", policy));
+        mvc.perform(get("/api/auth/me").with(
+                        org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("staff@example.test").roles("STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy", policy));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"STAFF", "ADMIN"})
     void loginRotatesSessionExposesOnlyIdentityAndLogoutRevokesAccess(String role) throws Exception {

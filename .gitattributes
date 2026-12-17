@@ -1,0 +1,6 @@
+# Shell launchers must run on Linux, WSL, and Git Bash.
+*.sh text eol=lf
+# Migration checksums must be identical across operating systems.
+src/main/resources/db/migrations/*.sql text eol=lf
+# V1 was originally applied to the managed database with CRLF bytes.
+src/main/resources/db/migrations/V1__initial_schema.sql text eol=crlf
