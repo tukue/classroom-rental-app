@@ -432,3 +432,61 @@ test('future Stockholm start is accepted independently of browser timezone', asy
   await app.context.createBooking();
   assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 1);
 });
+
+for (const [label, start, end] of [
+  ['yesterday', '2027-01-03T09:00', '2027-01-03T10:00'],
+  ['earlier today', '2027-01-04T08:00', '2027-01-04T10:00']
+]) {
+  test(`${label} is rejected without fetching availability`, async () => {
+    const app = await setup();
+    app.setNow('2027-01-04T08:00:00Z');
+    app.element('s-start').value = start;
+    app.element('s-end').value = end;
+    await app.context.searchRooms();
+    assert.match(app.element('s-msg').textContent, /not in the past/);
+    assert.equal(app.calls.filter(c => c.url.startsWith('/api/rooms/search?')).length, 0);
+    assert.equal(app.element('s-submit').disabled, false);
+  });
+}
+
+test('start at the exact current instant passes both UI checks', async () => {
+  const app = await setup();
+  app.setNow('2027-01-04T08:00:00Z');
+  await selectRoom(app);
+  await app.context.createBooking();
+  const post = app.calls.find(c => c.url === '/api/bookings');
+  assert.ok(post);
+  assert.equal(JSON.parse(post.options.body).startsAt, '2027-01-04T08:00:00.000Z');
+});
+
+for (const [label, now, allowed] of [
+  ['future', '2027-07-04T06:59:59Z', true],
+  ['past', '2027-07-04T07:00:00.001Z', false]
+]) {
+  test(`summer Stockholm start is ${label} using the UTC+02 offset`, async () => {
+    const app = await setup();
+    app.setNow(now);
+    app.element('s-start').value = '2027-07-04T09:00';
+    app.element('s-end').value = '2027-07-04T10:00';
+    await app.context.searchRooms();
+    const searches = app.calls.filter(c => c.url.startsWith('/api/rooms/search?'));
+    assert.equal(searches.length, allowed ? 1 : 0);
+    if (allowed) {
+      assert.equal(new URLSearchParams(searches[0].url.split('?')[1]).get('startsAt'),
+        '2027-07-04T07:00:00.000Z');
+    } else {
+      assert.match(app.element('s-msg').textContent, /not in the past/);
+    }
+  });
+}
+
+test('a rejected past search clears a previously selected future room', async () => {
+  const app = await setup();
+  await selectRoom(app);
+  assert.equal(app.element('b-room-id').value, room.id);
+  app.setNow('2027-01-04T08:00:00.001Z');
+  await app.context.searchRooms();
+  assert.equal(app.element('b-room-id').value, '');
+  await app.context.createBooking();
+  assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 0);
+});
