@@ -26,9 +26,9 @@ public class WebSecurityConfig {
                         .contentTypeOptions(Customizer.withDefaults())
                         .referrerPolicy(referrer -> referrer.policy(
                                 org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
-                        .permissionsPolicy(permissions -> permissions.policy("camera=(), microphone=(), geolocation=()"))
                         .contentSecurityPolicy(csp -> csp.policyDirectives(
-                                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")))
+                                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"))
+                        .permissionsPolicy(permissions -> permissions.policy("camera=(), microphone=(), geolocation=()")))
                 .sessionManagement(session -> session
                         .sessionFixation(fixation -> fixation.migrateSession()))
                 .authorizeHttpRequests(access -> access
