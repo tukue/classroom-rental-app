@@ -179,7 +179,7 @@ class SchemaMigrationRunnerIntegrationTest {
             accounts.create("staff@example.test", "a separate staff password", "STAFF");
             assertTrue(accounts.loadUserByUsername("staff@example.test").getAuthorities().stream()
                     .anyMatch(a -> a.getAuthority().equals("ROLE_STAFF")));
-            assertThrows(org.springframework.dao.DuplicateKeyException.class,
+            assertThrows(com.classroombooking.web.security.AccountAlreadyExistsException.class,
                     () -> accounts.create("STAFF@example.test", "another staff password", "ADMIN"));
             assertThrows(org.springframework.security.core.userdetails.UsernameNotFoundException.class,
                     () -> accounts.loadUserByUsername("unknown@example.test"));
