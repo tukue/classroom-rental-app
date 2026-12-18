@@ -203,7 +203,10 @@ class WebDatabaseIntegrationTest {
         assertEquals(false, disabled.getBody().get("enabled"));
         assertEquals(401, reauthenticated.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
 
-        var deniedLogin = new RestTemplate();
+        var deniedLogin = new RestTemplate(new org.springframework.http.client.JdkClientHttpRequestFactory(
+                java.net.http.HttpClient.newBuilder()
+                        .cookieHandler(new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL))
+                        .followRedirects(java.net.http.HttpClient.Redirect.NEVER).build()));
         deniedLogin.setErrorHandler(new org.springframework.web.client.DefaultResponseErrorHandler() {
             @Override
             public boolean hasError(org.springframework.http.client.ClientHttpResponse response) { return false; }
