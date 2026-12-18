@@ -187,6 +187,34 @@ async function run() {
   await waitText('#r-list', 'Training Room 21');
   console.log('PASS classroom create/edit/delete');
 
+  await nav('accounts');
+  await waitText('#account-list', process.env.BOOTSTRAP_ADMIN_EMAIL);
+  const managedAccount = `managed-${Date.now()}@example.test`;
+  await fill('#account-email', managedAccount);
+  await fill('#account-password', 'initial account password');
+  await fill('#account-role', 'STAFF');
+  await click('#account-create-submit');
+  await waitText('#account-create-msg', 'created');
+  await waitText('#account-list', managedAccount);
+  await evaluate(email => {
+    const row = [...document.querySelectorAll('#account-list tr')].find(item => item.textContent.includes(email));
+    row.querySelector('button').click();
+  }, managedAccount);
+  await fill('#account-reset-password', 'replacement account password');
+  await click('#account-reset-submit');
+  await waitText('#account-reset-msg', 'active sessions were revoked');
+  await evaluate(email => {
+    const row = [...document.querySelectorAll('#account-list tr')].find(item => item.textContent.includes(email));
+    [...row.querySelectorAll('button')].find(button => button.textContent === 'Disable').click();
+  }, managedAccount);
+  await waitText('#account-list-msg', 'Account disabled');
+  await evaluate(email => {
+    const row = [...document.querySelectorAll('#account-list tr')].find(item => item.textContent.includes(email));
+    [...row.querySelectorAll('button')].find(button => button.textContent === 'Enable').click();
+  }, managedAccount);
+  await waitText('#account-list-msg', 'Account enabled');
+  console.log('PASS admin account creation, password reset, and enable/disable lifecycle');
+
   await click('[aria-label="Book Training Room 21"]');
   await fill('#s-eq', 'WHITEBOARD');
   await fill('#s-start', '2027-01-04T09:00');
@@ -292,7 +320,7 @@ async function run() {
   await click('#s-submit');
   await waitText('#s-msg', 'occurs twice');
   await command('Emulation.setDeviceMetricsOverride', {width:375,height:812,deviceScaleFactor:1,mobile:false});
-  for (const tab of ['customers','classrooms','search','schedule']) {
+  for (const tab of ['customers','classrooms','search','schedule','accounts']) {
     await nav(tab);
     assert.equal(await evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'Horizontal page overflow: ' + tab);
     assert.deepEqual(await evaluate(() => [...document.querySelectorAll('.tab.active input:not([type="hidden"]), .tab.active select')]
@@ -318,6 +346,7 @@ async function run() {
   await fill('#password', process.env.BOOTSTRAP_ADMIN_PASSWORD);
   await click('button[type="submit"]');
   await waitText('#c-list', 'Alice');
+  assert.equal(await evaluate(() => document.querySelector('#accounts-tab').hidden), true);
   await nav('classrooms');
   await waitText('#r-list', 'Training Room 01');
   assert.equal(await evaluate(() => document.querySelector('#classroom-admin').hidden), true);

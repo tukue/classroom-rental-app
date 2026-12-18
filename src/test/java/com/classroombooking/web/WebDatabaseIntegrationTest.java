@@ -171,6 +171,62 @@ class WebDatabaseIntegrationTest {
     }
 
     @Test
+    void adminCanManageAccountsAndCredentialChangesRevokeExistingSessions() {
+        staffEmail = "managed-staff-" + UUID.randomUUID() + "@example.test";
+        String initialPassword = "initial account password";
+        String changedPassword = "replacement account password";
+        var created = http.exchange(url("/api/admin/accounts"), HttpMethod.POST,
+                new HttpEntity<>(Map.of("username", staffEmail, "password", initialPassword, "role", "STAFF")), MAP);
+        assertEquals(201, created.getStatusCode().value());
+        assertEquals("STAFF", created.getBody().get("role"));
+        assertEquals(true, created.getBody().get("enabled"));
+        assertTrue(!created.getBody().containsKey("password") && !created.getBody().containsKey("passwordHash"));
+        var duplicate = http.exchange(url("/api/admin/accounts"), HttpMethod.POST,
+                new HttpEntity<>(Map.of("username", staffEmail, "password", initialPassword, "role", "STAFF")), MAP);
+        assertEquals(409, duplicate.getStatusCode().value());
+        var missingReset = http.exchange(url("/api/admin/accounts/missing@example.test/password"), HttpMethod.PUT,
+                new HttpEntity<>(Map.of("password", changedPassword)), String.class);
+        assertEquals(404, missingReset.getStatusCode().value());
+
+        RestTemplate staff = SessionTestClient.login(url(""), staffEmail, initialPassword);
+        String accountPath = "/api/admin/accounts/" + staffEmail;
+        var reset = http.exchange(url(accountPath + "/password"), HttpMethod.PUT,
+                new HttpEntity<>(Map.of("password", changedPassword)), String.class);
+        assertEquals(204, reset.getStatusCode().value());
+        assertEquals(401, staff.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
+
+        RestTemplate reauthenticated = SessionTestClient.login(url(""), staffEmail, changedPassword);
+        assertEquals(200, reauthenticated.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
+        var disabled = http.exchange(url(accountPath + "/enabled"), HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("enabled", false)), MAP);
+        assertEquals(200, disabled.getStatusCode().value());
+        assertEquals(false, disabled.getBody().get("enabled"));
+        assertEquals(401, reauthenticated.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
+        var enabled = http.exchange(url(accountPath + "/enabled"), HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("enabled", true)), MAP);
+        assertEquals(200, enabled.getStatusCode().value());
+        assertEquals(true, enabled.getBody().get("enabled"));
+        var selfDisable = http.exchange(url("/api/admin/accounts/" + loginEmail + "/enabled"), HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("enabled", false)), MAP);
+        assertEquals(400, selfDisable.getStatusCode().value());
+        assertEquals(200, http.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
+
+        var deniedLogin = new RestTemplate();
+        deniedLogin.setErrorHandler(new org.springframework.web.client.DefaultResponseErrorHandler() {
+            @Override
+            public boolean hasError(org.springframework.http.client.ClientHttpResponse response) { return false; }
+        });
+        Map<?, ?> csrf = deniedLogin.getForObject(url("/api/auth/csrf"), Map.class);
+        var form = new org.springframework.util.LinkedMultiValueMap<String, String>();
+        form.add("username", staffEmail);
+        form.add("password", changedPassword);
+        form.add(csrf.get("parameterName").toString(), csrf.get("token").toString());
+        var response = deniedLogin.postForEntity(url("/login"), form, String.class);
+        assertEquals(302, response.getStatusCode().value());
+        assertEquals("/login?error", response.getHeaders().getLocation().toString());
+    }
+
+    @Test
     void concurrentOverlappingHttpBookingsProduceOneConflictWithoutOrphanBookingUsers() throws Exception {
         testSuffix = UUID.randomUUID().toString();
         String suffix = testSuffix;

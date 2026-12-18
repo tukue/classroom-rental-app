@@ -9,6 +9,9 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,7 +21,17 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 @Configuration(proxyBeanMethods = false)
 public class WebSecurityConfig {
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    @Bean
+    HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, SessionRegistry sessionRegistry) throws Exception {
         return http
                 // Keep identity and CSRF responses out of browser/proxy caches.
                 .headers(headers -> headers
@@ -30,7 +43,19 @@ public class WebSecurityConfig {
                                 "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"))
                         .permissionsPolicy(permissions -> permissions.policy("camera=(), microphone=(), geolocation=()")))
                 .sessionManagement(session -> session
-                        .sessionFixation(fixation -> fixation.changeSessionId()))
+                        .sessionFixation(fixation -> fixation.changeSessionId())
+                        .maximumSessions(-1)
+                        .sessionRegistry(sessionRegistry)
+                        .expiredSessionStrategy(event -> {
+                            var response = event.getResponse();
+                            if (event.getRequest().getRequestURI().startsWith("/api/")) {
+                                response.setStatus(401);
+                                response.setContentType("application/json");
+                                response.getWriter().write("{\"error\":\"Your session has ended. Please sign in again.\"}");
+                            } else {
+                                response.sendRedirect("/login?expired");
+                            }
+                        }))
                 .authorizeHttpRequests(access -> access
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login", "/api/auth/csrf", "/app.js", "/styles.css").permitAll()
@@ -42,6 +67,10 @@ public class WebSecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/classrooms").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/classrooms/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/classrooms/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/accounts").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/accounts").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/accounts/{username}/password").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/accounts/{username}/enabled").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .formLogin(login -> login
                         .defaultSuccessUrl("/", true)
