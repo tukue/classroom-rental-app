@@ -49,13 +49,13 @@ class AdminAccountControllerTest {
         var staff = user("staff@example.test").roles("STAFF");
         mvc.perform(post("/api/admin/accounts").with(staff).with(csrf())
                         .contentType("application/json")
-                        .content("""{"username":"new@example.test","password":"a sufficiently long password","role":"STAFF"}"""))
+                        .content("{\"username\":\"new@example.test\",\"password\":\"a sufficiently long password\",\"role\":\"STAFF\"}"))
                 .andExpect(status().isForbidden());
         mvc.perform(put("/api/admin/accounts/staff@example.test/password").with(staff).with(csrf())
-                        .contentType("application/json").content("""{"password":"a sufficiently long password"}"""))
+                        .contentType("application/json").content("{\"password\":\"a sufficiently long password\"}"))
                 .andExpect(status().isForbidden());
         mvc.perform(patch("/api/admin/accounts/staff@example.test/enabled").with(staff).with(csrf())
-                        .contentType("application/json").content("""{"enabled":false}"""))
+                        .contentType("application/json").content("{\"enabled\":false}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(accounts);
     }
@@ -68,12 +68,12 @@ class AdminAccountControllerTest {
                         OffsetDateTime.parse("2026-01-01T00:00:00Z")));
 
         mvc.perform(post("/api/admin/accounts").with(admin).with(csrf()).contentType("application/json")
-                        .content("""{"username":"new@example.test","password":"a sufficiently long password","role":"STAFF"}"""))
+                        .content("{\"username\":\"new@example.test\",\"password\":\"a sufficiently long password\",\"role\":\"STAFF\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("new@example.test"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
         mvc.perform(post("/api/admin/accounts").with(admin).with(csrf()).contentType("application/json")
-                        .content("""{"username":"bad","password":"short","role":"ROOT"}"""))
+                        .content("{\"username\":\"bad\",\"password\":\"short\",\"role\":\"ROOT\"}"))
                 .andExpect(status().isBadRequest());
         verify(accounts).create("new@example.test", "a sufficiently long password", "STAFF");
     }
