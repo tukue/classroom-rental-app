@@ -69,10 +69,14 @@ public class AccountStore implements UserDetailsService {
 
     public void resetPassword(String username, String password) {
         validatePassword(password);
-        if (jdbc.update("UPDATE staff_accounts SET password_hash = ? WHERE username = ?",
-                passwords.encode(password), normalize(username)) == 0) {
+        String login = normalize(username);
+        boolean exists = !jdbc.query("SELECT 1 FROM staff_accounts WHERE username = ?",
+                (rs, row) -> Boolean.TRUE, login).isEmpty();
+        if (!exists) {
             throw new AccountNotFoundException();
         }
+        jdbc.update("UPDATE staff_accounts SET password_hash = ? WHERE username = ?",
+                passwords.encode(password), login);
     }
 
     public AccountStatus status(String username) {

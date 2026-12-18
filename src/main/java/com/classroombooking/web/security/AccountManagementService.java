@@ -42,6 +42,9 @@ public class AccountManagementService {
     @Transactional
     public AccountStore.StaffAccount setEnabled(String username, boolean enabled, String actor) {
         String normalized = AccountStore.normalize(username);
+        if (!enabled && Objects.equals(normalized, AccountStore.normalize(actor))) {
+            throw new IllegalArgumentException("You cannot disable your own account.");
+        }
         jdbc.execute("SELECT pg_advisory_xact_lock(" + ACCOUNT_ADMIN_LOCK + ")");
         AccountStore.AccountStatus current = accounts.status(normalized);
         if (!enabled && "ADMIN".equals(current.role()) && current.enabled()) {
@@ -50,9 +53,6 @@ public class AccountManagementService {
             if (enabledAdmins != null && enabledAdmins <= 1) {
                 throw new IllegalArgumentException("The last enabled administrator cannot be disabled.");
             }
-        }
-        if (!enabled && Objects.equals(normalized, AccountStore.normalize(actor))) {
-            throw new IllegalArgumentException("You cannot disable your own account.");
         }
         accounts.setEnabled(normalized, enabled);
         if (!enabled) revokeSessions(normalized);

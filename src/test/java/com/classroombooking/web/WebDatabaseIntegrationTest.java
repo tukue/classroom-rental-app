@@ -202,14 +202,6 @@ class WebDatabaseIntegrationTest {
         assertEquals(200, disabled.getStatusCode().value());
         assertEquals(false, disabled.getBody().get("enabled"));
         assertEquals(401, reauthenticated.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
-        var enabled = http.exchange(url(accountPath + "/enabled"), HttpMethod.PATCH,
-                new HttpEntity<>(Map.of("enabled", true)), MAP);
-        assertEquals(200, enabled.getStatusCode().value());
-        assertEquals(true, enabled.getBody().get("enabled"));
-        var selfDisable = http.exchange(url("/api/admin/accounts/" + loginEmail + "/enabled"), HttpMethod.PATCH,
-                new HttpEntity<>(Map.of("enabled", false)), MAP);
-        assertEquals(400, selfDisable.getStatusCode().value());
-        assertEquals(200, http.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
 
         var deniedLogin = new RestTemplate();
         deniedLogin.setErrorHandler(new org.springframework.web.client.DefaultResponseErrorHandler() {
@@ -224,6 +216,17 @@ class WebDatabaseIntegrationTest {
         var response = deniedLogin.postForEntity(url("/login"), form, String.class);
         assertEquals(302, response.getStatusCode().value());
         assertEquals("/login?error", response.getHeaders().getLocation().toString());
+
+        var enabled = http.exchange(url(accountPath + "/enabled"), HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("enabled", true)), MAP);
+        assertEquals(200, enabled.getStatusCode().value());
+        assertEquals(true, enabled.getBody().get("enabled"));
+        RestTemplate reenabledStaff = SessionTestClient.login(url(""), staffEmail, changedPassword);
+        assertEquals(200, reenabledStaff.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
+        var selfDisable = http.exchange(url("/api/admin/accounts/" + loginEmail + "/enabled"), HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("enabled", false)), MAP);
+        assertEquals(400, selfDisable.getStatusCode().value());
+        assertEquals(200, http.getForEntity(url("/api/auth/me"), String.class).getStatusCode().value());
     }
 
     @Test
