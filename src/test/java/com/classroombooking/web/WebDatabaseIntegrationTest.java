@@ -339,6 +339,41 @@ class WebDatabaseIntegrationTest {
     }
 
     @Test
+    void concurrentBookingsInDifferentRoomsReuseOneBookingUserForTheSameEmail() throws Exception {
+        testSuffix = UUID.randomUUID().toString();
+        Map<String, Object> customer = createCustomer(concurrentEmail(testSuffix));
+        Map<String, Object> firstRoom = createClassroom(concurrentRoomName(testSuffix), 3);
+        Map<String, Object> secondRoom = createClassroom(tutoringRoomName(testSuffix), 3);
+        String customerId = customer.get("id").toString();
+        String contactEmail = "contact-" + testSuffix + "@example.test";
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<ResponseEntity<Map<String, Object>>> first = executor.submit(() -> concurrentPost(ready, start,
+                    booking(customerId, firstRoom.get("id").toString(),
+                            "2027-01-04T09:00:00Z", "2027-01-04T10:00:00Z", contactEmail)));
+            Future<ResponseEntity<Map<String, Object>>> second = executor.submit(() -> concurrentPost(ready, start,
+                    booking(customerId, secondRoom.get("id").toString(),
+                            "2027-01-04T09:00:00Z", "2027-01-04T10:00:00Z", contactEmail)));
+            assertTrue(ready.await(5, TimeUnit.SECONDS), "both HTTP requests should reach the start barrier");
+            start.countDown();
+            assertEquals(201, first.get(15, TimeUnit.SECONDS).getStatusCode().value());
+            assertEquals(201, second.get(15, TimeUnit.SECONDS).getStatusCode().value());
+        }
+
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM booking_users WHERE email = ?",
+                Integer.class, contactEmail));
+        UUID persistedContactId = bookingUserRepository.findByEmail(contactEmail).orElseThrow().id();
+        BookingUser repeatedSave = bookingUserRepository.save(
+                new BookingUser(UUID.randomUUID(), "Another Contact Name", contactEmail));
+        assertEquals(persistedContactId, repeatedSave.id());
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM bookings WHERE classroom_id IN (?, ?)",
+                Integer.class, UUID.fromString(firstRoom.get("id").toString()),
+                UUID.fromString(secondRoom.get("id").toString())));
+    }
+
+    @Test
     void staffCanRegisterAndBookButDeniedClassroomWritesLeaveDatabaseUnchanged() {
         testSuffix = UUID.randomUUID().toString();
         staffEmail = "staff-" + testSuffix + "@example.test";

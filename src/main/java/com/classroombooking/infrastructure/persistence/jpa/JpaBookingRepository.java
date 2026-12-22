@@ -32,13 +32,7 @@ public class JpaBookingRepository implements BookingRepository {
             if (!findOverlapping(booking.classroomId(), booking.startsAt(), booking.endsAt()).isEmpty()) {
                 throw new BookingDuplicateException("The selected classroom is already booked for that time.");
             }
-            BookingUserEntity user = entityManager.createQuery(
-                            "select u from BookingUserEntity u where u.email = :email", BookingUserEntity.class)
-                    .setParameter("email", bookingUser.email()).getResultStream().findFirst().orElse(null);
-            if (user == null) {
-                user = new BookingUserEntity(bookingUser.id(), bookingUser.name(), bookingUser.email());
-                entityManager.persist(user);
-            }
+            BookingUserEntity user = JpaBookingUsers.findOrCreate(entityManager, bookingUser);
             BookingEntity entity = new BookingEntity();
             entity.id = booking.id();
             entity.customerId = booking.customerId();
