@@ -16,8 +16,7 @@ public class JpaBookingUserRepository implements BookingUserRepository {
     @Override
     @Transactional
     public BookingUser save(BookingUser bookingUser) {
-        BookingUserEntity entity = new BookingUserEntity(bookingUser.id(), bookingUser.name(), bookingUser.email());
-        entityManager.persist(entity);
+        BookingUserEntity entity = JpaBookingUsers.findOrCreate(entityManager, bookingUser);
         entityManager.flush();
         return JpaMappings.bookingUser(entity);
     }

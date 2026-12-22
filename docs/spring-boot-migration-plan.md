@@ -14,7 +14,7 @@ The project already has a working web application structure. Continue improving 
 | REST endpoints | Customer registration/listing, classroom CRUD, equipment listing, room search, booking creation, upcoming schedules | Validation and typed response contracts completed in phases 2–3 |
 | Browser interface | Static HTML/CSS/JavaScript with Customers, Classrooms, Book a room, and Schedule tabs; phase 3 browser flows verified | Access control and operational deployment in later phases |
 | Business rules | Shared domain records and application services validate room requirements, time ranges, customer selection, and availability | Preserve rules across both entry points |
-| Persistence | PostgreSQL JDBC repositories, transactional booking writes, database overlap constraints | HikariCP pooling and versioned JDBC migrations are implemented; validate upgrade rehearsals |
+| Persistence | Hibernate/JPA repositories for web customers, classrooms, equipment, booking contacts, availability, and schedules; PostgreSQL JDBC repositories remain available to the console and staff-account lifecycle | HikariCP pooling and versioned JDBC migrations remain authoritative; validate upgrade rehearsals |
 | Errors | Advice returns JSON errors for domain failures and HTTP 409 for booking conflicts | Normalize malformed-body and parameter errors; hide internal persistence details |
 | Tests | Domain, service, console, JDBC integration tests and repository-mocked `WebApiTest` | Exercise HTTP-to-database behavior and browser flows |
 | Build | Java 25, Maven, Spring Boot plugin with a separate web artifact | Verify launch/package commands and CI coverage for both entry points |
@@ -103,6 +103,17 @@ Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration
 
 **Done when:** a clean checkout passes the documented CI checks and the critical browser and database workflows are reproducible.
 
+## Follow-up — Move web persistence to Hibernate
+
+Status: implemented and verified . Hibernate entities map the existing PostgreSQL schema, and web repository adapters implement the existing domain repository ports. The console remains on JDBC. SQL migrations remain authoritative, and Hibernate is configured to validate rather than create, update, or drop the schema.
+
+- [x] Implement Hibernate adapters for customer, classroom, equipment, booking-contact, booking, availability, and schedule repository operations.
+- [x] Preserve transactional booking writes, overlap handling, and operator attribution while keeping SQL migrations responsible for schema changes.
+- [x] Serialize booking-contact creation by email across transactions and test concurrent requests for different rooms that share a new contact email.
+- [x] Verify Hibernate mappings and an HQL query against the configured Neon database inside a PostgreSQL server-enforced read-only transaction, without invoking startup migrations or demo seeding.
+
+Verification evidence: the opt-in `HibernateDatabaseConnectionTest` passed against the configured Neon PostgreSQL database on 2026-12-22. Hibernate schema validation completed and a read-only HQL customer-count query succeeded. The probe does not run the web application or `DatabaseInitializer`.
+
 ## Future feature — Add equipment through the web UI
 
 Status: planned; outside the completed phase 3 scope.
@@ -145,6 +156,6 @@ Depends on phase 5 and completion of the separate TypeScript migration task. Con
 
 ## Delivery approach
 
-Use one focused change at a time: baseline verification → validation → error responses → response DTOs → UI improvements → datasource → migrations → integration/CI → deployment preparation. Keep each change reviewable and run checks appropriate to its scope; run the full isolated verification before merging a completed phase. Record evidence and remaining work before advancing a phase's status.
+Use one focused change at a time: baseline verification → validation → error responses → response DTOs → UI improvements → datasource → migrations → Hibernate web persistence → integration/CI → deployment preparation. Keep each change reviewable and run checks appropriate to its scope; run the full isolated verification before merging a completed phase. Record evidence and remaining work before advancing a phase's status.
 
-Continue with Maven, JDBC, the existing service boundaries, and the static frontend. Switching to Gradle, JPA, a JavaScript framework, or removing the console would be separate scope decisions. Cancellation, rescheduling, recurrence, and other new booking features can follow after the existing web workflows are stable.
+Continue with Maven, Hibernate/JPA for web persistence, JDBC for console and staff-account lifecycle operations, the existing service boundaries, and the static frontend. Switching to Gradle, a JavaScript framework, or removing the console would be separate scope decisions. Cancellation, rescheduling, recurrence, and other new booking features can follow after the existing web workflows are stable.

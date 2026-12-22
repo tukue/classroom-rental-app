@@ -75,6 +75,8 @@ class EndpointAuthorizationTest {
                 new Endpoint("GET", "/api/auth/me", "", false, 200),
                 new Endpoint("GET", "/api/customers", "", false, 200),
                 new Endpoint("POST", "/api/customers", CUSTOMER, false, 201),
+                new Endpoint("PUT", "/api/customers/" + ID, CUSTOMER, true, 200),
+                new Endpoint("DELETE", "/api/customers/" + ID, "", true, 204),
                 new Endpoint("GET", "/api/classrooms", "", false, 200),
                 new Endpoint("GET", "/api/equipment", "", false, 200),
                 new Endpoint("GET", "/api/rooms/search?minCapacity=1&startsAt=2027-01-04T09:00:00Z&endsAt=2027-01-04T10:00:00Z", "", false, 200),
@@ -99,6 +101,8 @@ class EndpointAuthorizationTest {
     void responses() {
         Classroom room = new Classroom(ID, "Room A", 10, Set.of(), false);
         when(customers.registerIndividual(anyString(), anyString()))
+                .thenReturn(new IndividualCustomer(ID, "Alice", "alice@example.test", 1));
+        when(customers.update(eq(ID), anyString(), anyString(), anyString()))
                 .thenReturn(new IndividualCustomer(ID, "Alice", "alice@example.test", 1));
         when(classrooms.create(anyString(), anyInt(), anyList(), anyBoolean())).thenReturn(room);
         when(classrooms.update(any(), anyString(), anyInt(), anyList(), anyBoolean())).thenReturn(room);

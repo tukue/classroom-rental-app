@@ -169,6 +169,30 @@ Spring binds `JDBC_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `app.database
 
 The web app uses Hibernate/JPA repositories for customers, classrooms and equipment, booking contacts, and bookings. Hibernate validates the mapped schema at startup (`spring.jpa.hibernate.ddl-auto=validate`) and never creates, updates, or drops tables; the versioned SQL migrations remain authoritative and run before Hibernate initializes. The console keeps its JDBC repositories, and staff-account lifecycle operations continue to use JDBC to preserve their advisory-lock transaction. `spring.jpa.open-in-view=false` avoids keeping persistence sessions open across web requests. HikariCP manages a bounded set of database connections. Defaults are 10 maximum connections and 1 minimum idle connection. Override these with `DB_POOL_MAX_SIZE` and `DB_POOL_MIN_IDLE`; connection timeout and maximum lifetime are configurable with `DB_POOL_CONNECTION_TIMEOUT_MS` and `DB_POOL_MAX_LIFETIME_MS`.
 
+### Spring component wiring
+
+`ClassroomBookingWebApplication` is the Spring Boot entry point. Component scanning discovers the REST controllers, security configuration, and supporting web components. `WebBeans` explicitly provides the application-service and persistence beans that depend on the domain repository interfaces:
+
+```text
+HTTP request
+  -> REST controller
+  -> application service
+  -> domain repository interface
+  -> JPA repository adapter
+  -> EntityManager / Hibernate
+  -> PostgreSQL through HikariCP
+```
+
+`WebBeans` binds `WebDatabaseProperties`, creates the Hikari `DataSource` and `ConnectionFactory`, and registers `DatabaseInitializer`. It also constructs `CustomerService`, `ClassroomService`, `RoomSearchService`, `BookingService`, and `BookingScheduleService` with constructor-injected repository interfaces and the booking clock. `@EntityScan` registers the persistence entities, while `@Import` registers the JPA adapters (`JpaCustomerRepository`, `JpaClassroomRepository`, `JpaEquipmentRepository`, `JpaBookingRepository`, `JpaBookingUserRepository`, `JpaBookingAvailabilityRepository`, and `JpaBookingScheduleRepository`). Spring Data JPA auto-configuration supplies the `EntityManagerFactory` and transaction manager used by those adapters.
+
+The `entityManagerFactoryAfterMigrations` bean-factory post-processor adds `databaseInitializer` as a dependency of the `EntityManagerFactory`. Startup therefore runs versioned SQL migrations and optional demo seeding first, then Hibernate checks that the mapped tables and columns match the schema. Hibernate is validation-only; it does not own schema creation or migration. The same initializer is also used by the JDBC-backed console, but the web and console entry points wire different repository adapters.
+
+### Hibernate persistence flow
+
+Controllers validate and translate HTTP payloads, then delegate to application services. Services depend on domain repository interfaces, not on JPA entities or `EntityManager`. The web adapters convert between immutable domain records and JPA entities using `JpaMappings`; reads run in read-only transactions, and writes run in transactions so each persistence operation either commits fully or rolls back. `spring.jpa.open-in-view=false` keeps transaction and persistence-session boundaries in the adapters rather than extending them across response rendering.
+
+Booking writes are coordinated in `JpaBookingRepository.save`: it locks the target classroom row, checks for an overlapping booking, finds or creates the booking contact, and persists the booking in one transaction. The database exclusion constraint remains a final overlap safeguard. `JpaBookingUsers.findOrCreate` additionally takes a transaction-scoped PostgreSQL advisory lock keyed by contact email before looking up or inserting a booking contact. This serializes same-email creates across different classroom transactions; the unique email constraint remains a database-level safeguard. Staff-account lifecycle operations use JDBC rather than these JPA adapters because their advisory-lock transaction is implemented in the JDBC account store.
+
 To use the configured managed Neon database for the web app, run:
 
 ```bash
@@ -177,7 +201,48 @@ bash scripts/run-web-neon.sh
 
 This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher.
 
+### Test a booking against Neon from the local web app
+
+This walkthrough creates real records in the configured Neon database. Choose a future time and a room/time slot confirmed to be available; bookings are persisted and are not automatically removed.
+
+1. With Java 25 and Maven configured, load the private Neon settings and allow the local HTTP session cookie:
+
+   ```bash
+   set -a
+   source .env
+   set +a
+   export SESSION_COOKIE_SECURE=false
+   mvn spring-boot:run
+   ```
+
+   Keep the app running. This uses the `JDBC_URL`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` loaded from `.env`; do not start Docker Compose or the integration-test suite for this Neon walkthrough.
+
+2. Open <http://localhost:8080/login> and sign in with an existing Neon staff/admin account. Do not set bootstrap credentials to reset an existing account; bootstrap only provisions when the staff-account table is empty.
+3. Open **Customers** and register a clearly labelled test customer with an email you control, unless you already have a suitable test customer.
+4. Open **Book a room**, choose a future start and end time, and select **Find available rooms**. Select a room shown as available, enter the test customer and booking contact details, and submit the booking.
+5. Confirm the success response, then open **Schedule** and verify the booking appears. Refresh the page to confirm it was read back from Neon. Stop the local app with `Ctrl+C` when done.
+
+Use only a slot intended for testing: the booking is written to Neon and remains there after the local app stops.
+
 Web startup uses the JDBC `DatabaseInitializer` and the project's versioned JDBC migration runner. A clean database runs `db/migrations/V1__initial_schema.sql`; an existing database with the complete legacy schema is recorded at V1 without rerunning the creation script. Incomplete legacy schemas and databases with a newer version stop startup. Applied versions and SHA-256 checksums are recorded in `schema_migrations`, so editing an applied script is rejected. Add future migrations as numbered SQL files and register them in `SchemaMigrationRunner`. Demonstration inventory is not seeded during normal web startup; set `app.database.seed-demo=true` only for a development/test run that needs the sample rooms. The browser verification script enables this setting for its containerized PostgreSQL test database. Verification scripts use containerized PostgreSQL test databases, not Neon. The browser runner supplies its test database JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
+
+To verify Hibernate mappings and execute a read-only query against the configured database without running migrations or seed logic, source `.env` and run the opt-in probe:
+
+```bash
+set -a
+source .env
+set +a
+mvn --batch-mode --no-transfer-progress -Ddb.hibernate.connection=true -Dtest=HibernateDatabaseConnectionTest test
+```
+
+`HibernateDatabaseConnectionTest` bootstraps Hibernate with schema-validation-only mode, enforces PostgreSQL transaction read-only mode, and runs an HQL customer count query. It does not start the web application or invoke `DatabaseInitializer`. On Linux, if Java 25 is not installed locally, the same check can run in Maven's Java 25 container:
+
+```bash
+docker run --rm --network host -v "$PWD:/workspace" -w /workspace maven:3-eclipse-temurin-25 \
+  bash -lc 'set -a; source .env; set +a; mvn --batch-mode --no-transfer-progress -Ddb.hibernate.connection=true -Dtest=HibernateDatabaseConnectionTest test'
+```
+
+The Hibernate-only Neon probe passed on 2026-12-22; schema validation and the HQL read-only query completed successfully.
 
 Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The JDBC migration runner prepares the schema before the server accepts requests.
 

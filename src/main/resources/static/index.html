@@ -29,8 +29,9 @@
 
 <section id="customers" class="tab active">
   <div class="card">
-    <h2>Register customer</h2>
+    <h2 id="c-heading">Register customer</h2>
     <form id="customer-form" onsubmit="event.preventDefault(); registerCustomer()">
+    <input id="c-id" type="hidden">
     <div class="row">
       <div><label for="c-type">Type</label>
         <select id="c-type"><option value="INDIVIDUAL">Individual</option><option value="COMPANY">Company</option></select>
@@ -39,13 +40,14 @@
       <div><label for="c-email">Email</label><input id="c-email" type="email" placeholder="email@example.com" required></div>
     </div>
     <button id="c-submit" class="action" type="submit">Register</button>
+    <button id="c-cancel" type="button" onclick="resetCustomerForm()" hidden>Cancel edit</button>
     </form>
     <div id="c-msg" class="msg" role="status" aria-live="polite" tabindex="-1"></div>
   </div>
   <div class="card">
     <h2>Customers</h2>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable results"><table><thead><tr><th>Customer nr</th><th>Name</th><th>Email</th><th>Type</th></tr></thead>
-    <tbody id="c-list"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody></table></div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable results"><table><thead><tr><th>Customer nr</th><th>Name</th><th>Email</th><th>Type</th><th></th></tr></thead>
+    <tbody id="c-list"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div>
   </div>
 </section>
 

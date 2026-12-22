@@ -41,6 +41,50 @@ class CustomerServiceTest {
                 () -> service.registerIndividual("Customer", " "));
     }
 
+    @Test
+    void updatesCustomerTypeAndDetailsWithoutChangingItsIdentityOrNumber() {
+        TestCustomers customers = new TestCustomers();
+        UUID id = UUID.randomUUID();
+        customers.customers.add(new IndividualCustomer(id, "Old name", "old@example.test", 42));
+        CustomerService service = new CustomerService(customers);
+
+        Customer updated = service.update(id, "COMPANY", " Acme ", " sales@acme.test ");
+
+        assertInstanceOf(CompanyCustomer.class, updated);
+        assertEquals(id, updated.id());
+        assertEquals("Acme", updated.name());
+        assertEquals("sales@acme.test", updated.email());
+        assertEquals(42, updated.customerNumber());
+    }
+
+    @Test
+    void updateRejectsMissingCustomerInvalidTypeAndBlankDetails() {
+        TestCustomers customers = new TestCustomers();
+        UUID id = UUID.randomUUID();
+        customers.customers.add(new IndividualCustomer(id, "Alice", "alice@example.test", 9));
+        CustomerService service = new CustomerService(customers);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.update(UUID.randomUUID(), "INDIVIDUAL", "Alice", "alice@example.test"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.update(id, "ROBOT", "Alice", "alice@example.test"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.update(id, "INDIVIDUAL", " ", "alice@example.test"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.update(id, "COMPANY", "Acme", " "));
+    }
+
+    @Test
+    void deletesCustomerThroughRepository() {
+        TestCustomers customers = new TestCustomers();
+        UUID id = UUID.randomUUID();
+        customers.customers.add(new IndividualCustomer(id, "Alice", "alice@example.test", 9));
+
+        new CustomerService(customers).delete(id);
+
+        assertEquals(List.of(), customers.findAll());
+    }
+
     private static final class TestCustomers implements CustomerRepository {
         private final List<Customer> customers = new ArrayList<>();
 
@@ -62,6 +106,13 @@ class CustomerServiceTest {
 
         @Override
         public void update(Customer customer) {
+            Customer previous = findById(customer.id()).orElseThrow();
+            customer = switch (customer) {
+                case CompanyCustomer company -> new CompanyCustomer(
+                        company.id(), company.name(), company.email(), previous.customerNumber());
+                case IndividualCustomer individual -> new IndividualCustomer(
+                        individual.id(), individual.name(), individual.email(), previous.customerNumber());
+            };
             deleteById(customer.id());
             customers.add(customer);
         }
