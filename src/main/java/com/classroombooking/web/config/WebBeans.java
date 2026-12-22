@@ -37,10 +37,12 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
 
 /** Wires web services to their domain ports; web persistence is provided by Hibernate adapters. */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(WebDatabaseProperties.class)
+@EntityScan("com.classroombooking.infrastructure.persistence.jpa")
 @Import({JpaBookingAvailabilityRepository.class, JpaBookingRepository.class,
         JpaBookingScheduleRepository.class, JpaBookingUserRepository.class,
         JpaClassroomRepository.class, JpaCustomerRepository.class, JpaEquipmentRepository.class})

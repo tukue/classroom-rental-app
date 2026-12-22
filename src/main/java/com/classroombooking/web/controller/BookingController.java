@@ -55,8 +55,9 @@ public class BookingController {
                 request.endsAt(),
                 requirements,
                 request.comments());
-        Booking booking = bookingService.createBooking(bookingRequest,
-                principal == null ? null : principal.getName());
+        Booking booking = principal == null
+                ? bookingService.createBooking(bookingRequest)
+                : bookingService.createBooking(bookingRequest, principal.getName());
         return CreatedBookingResponse.from(booking);
     }
 
