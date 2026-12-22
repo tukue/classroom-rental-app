@@ -127,16 +127,17 @@ let customerListVersion = 0;
 let returnToBooking = false;
 async function loadCustomers() {
   const version = ++customerListVersion;
-  $('c-list').innerHTML = tableMessage(4, 'Loading customers…');
+  $('c-list').innerHTML = tableMessage(5, 'Loading customers…');
   try {
     const rows = numberCustomers(await api('/api/customers'));
+    window.customerRows = rows;
     if (version !== customerListVersion) return;
     $('c-list').innerHTML = rows.length
-      ? rows.map(c => `<tr><td>${c.displayNumber}</td><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td><span class="badge">${esc(c.type)}</span></td></tr>`).join('')
-      : tableMessage(4, 'No customers yet. Register your first customer above.');
+      ? rows.map((c, i) => `<tr><td>${c.displayNumber}</td><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td><span class="badge">${esc(c.type)}</span></td><td>${isAdmin() ? `<div class="actions"><button type="button" onclick="editCustomer(${i})">Edit</button><button type="button" class="delete" onclick="deleteCustomer('${esc(c.id)}')">Delete</button></div>` : ''}</td></tr>`).join('')
+      : tableMessage(5, 'No customers yet. Register your first customer above.');
   } catch (e) {
     if (version !== customerListVersion) return;
-    $('c-list').innerHTML = tableMessage(4, 'Customers could not be loaded. Open this tab again to retry.');
+    $('c-list').innerHTML = tableMessage(5, 'Customers could not be loaded. Open this tab again to retry.');
     show('c-msg', e.message, false);
   }
 }
@@ -145,10 +146,11 @@ async function registerCustomer() {
   hide('c-msg');
   $('c-submit').disabled = true;
   try {
-    const customer = await api('/api/customers', { method:'POST', body: JSON.stringify({
+    const id = $('c-id').value;
+    const customer = await api('/api/customers' + (id ? '/' + encodeURIComponent(id) : ''), { method:id ? 'PUT' : 'POST', body: JSON.stringify({
       type: $('c-type').value, name: $('c-name').value.trim(), email: $('c-email').value.trim() }) });
-    show('c-msg', 'Customer registered.', true);
-    $('c-name').value = ''; $('c-email').value = '';
+    resetCustomerForm();
+    show('c-msg', id ? 'Customer updated.' : 'Customer registered.', true);
     await loadCustomers();
     if (returnToBooking) {
       returnToBooking = false;
@@ -160,6 +162,35 @@ async function registerCustomer() {
     }
   } catch (e) { show('c-msg', e.message, false); }
   finally { $('c-submit').disabled = false; }
+}
+function editCustomer(index) {
+  const customer = (window.customerRows || [])[index];
+  if (!customer) return;
+  $('c-id').value = customer.id;
+  $('c-type').value = customer.type;
+  $('c-name').value = customer.name;
+  $('c-email').value = customer.email;
+  $('c-heading').textContent = 'Edit customer';
+  $('c-submit').textContent = 'Save changes';
+  $('c-cancel').hidden = false;
+  $('c-name').focus();
+}
+function resetCustomerForm() {
+  $('c-id').value = '';
+  $('c-type').value = 'INDIVIDUAL';
+  $('c-name').value = ''; $('c-email').value = '';
+  $('c-heading').textContent = 'Register customer';
+  $('c-submit').textContent = 'Register';
+  $('c-cancel').hidden = true;
+}
+async function deleteCustomer(id) {
+  if (!confirm('Delete this customer? Customers with bookings cannot be deleted.')) return;
+  try {
+    await api('/api/customers/' + encodeURIComponent(id), {method:'DELETE'});
+    if ($('c-id').value === id) resetCustomerForm();
+    show('c-msg', 'Customer deleted.', true);
+    await loadCustomers();
+  } catch (error) { show('c-msg', error.message, false); }
 }
 
 /* ---------- Classrooms ---------- */
