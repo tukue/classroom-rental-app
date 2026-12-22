@@ -179,6 +179,24 @@ This loads the private project `.env`, requires its `JDBC_URL`, username, and pa
 
 Web startup uses the JDBC `DatabaseInitializer` and the project's versioned JDBC migration runner. A clean database runs `db/migrations/V1__initial_schema.sql`; an existing database with the complete legacy schema is recorded at V1 without rerunning the creation script. Incomplete legacy schemas and databases with a newer version stop startup. Applied versions and SHA-256 checksums are recorded in `schema_migrations`, so editing an applied script is rejected. Add future migrations as numbered SQL files and register them in `SchemaMigrationRunner`. Demonstration inventory is not seeded during normal web startup; set `app.database.seed-demo=true` only for a development/test run that needs the sample rooms. The browser verification script enables this setting for its containerized PostgreSQL test database. Verification scripts use containerized PostgreSQL test databases, not Neon. The browser runner supplies its test database JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
 
+To verify Hibernate mappings and execute a read-only query against the configured database without running migrations or seed logic, source `.env` and run the opt-in probe:
+
+```bash
+set -a
+source .env
+set +a
+mvn --batch-mode --no-transfer-progress -Ddb.hibernate.connection=true -Dtest=HibernateDatabaseConnectionTest test
+```
+
+`HibernateDatabaseConnectionTest` bootstraps Hibernate with schema-validation-only mode, enforces PostgreSQL transaction read-only mode, and runs an HQL customer count query. It does not start the web application or invoke `DatabaseInitializer`. On Linux, if Java 25 is not installed locally, the same check can run in Maven's Java 25 container:
+
+```bash
+docker run --rm --network host -v "$PWD:/workspace" -w /workspace maven:3-eclipse-temurin-25 \
+  bash -lc 'set -a; source .env; set +a; mvn --batch-mode --no-transfer-progress -Ddb.hibernate.connection=true -Dtest=HibernateDatabaseConnectionTest test'
+```
+
+The Hibernate-only Neon probe passed on 2026-12-22; schema validation and the HQL read-only query completed successfully.
+
 Then open http://localhost:8080. The page has four tabs: **Customers**, **Classrooms**, **Book a room**, and **Schedule**. The JDBC migration runner prepares the schema before the server accepts requests.
 
 To book from the browser, open **Book a room**, enter the start/end times and room requirements, and select **Find available rooms**. Choose **Book** beside an available room, select a registered customer, enter the booking contact's name/email and optional comments, and confirm. You can also start with **Book** beside a room in **Classrooms** to check that room's availability. Register a customer in **Customers** first if the customer list is empty.
