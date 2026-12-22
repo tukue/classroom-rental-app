@@ -6,6 +6,7 @@ import com.classroombooking.domain.model.Booking;
 import com.classroombooking.domain.model.BookingUser;
 import com.classroombooking.domain.repository.BookingRepository;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -23,6 +24,11 @@ public class JpaBookingRepository implements BookingRepository {
     @Transactional
     public Booking save(Booking booking, BookingUser bookingUser) {
         try {
+            // Serialize booking writes per classroom. The exclusion constraint remains a final
+            // database-level guard, while this lock makes the overlap check race-free.
+            ClassroomEntity room = entityManager.find(ClassroomEntity.class, booking.classroomId(),
+                    LockModeType.PESSIMISTIC_WRITE);
+            if (room == null) throw new IllegalArgumentException("Select an existing classroom.");
             if (!findOverlapping(booking.classroomId(), booking.startsAt(), booking.endsAt()).isEmpty()) {
                 throw new BookingDuplicateException("The selected classroom is already booked for that time.");
             }
@@ -46,10 +52,10 @@ public class JpaBookingRepository implements BookingRepository {
             entityManager.flush();
             return JpaMappings.booking(entity);
         } catch (RuntimeException exception) {
+            if (exception instanceof BookingDuplicateException duplicate) throw duplicate;
             if (hasSqlState(exception, "23P01")) {
                 throw new BookingDuplicateException("The selected classroom is already booked for that time.", exception);
             }
-            if (exception instanceof BookingDuplicateException duplicate) throw duplicate;
             throw new PersistenceException("Booking could not be saved. Please try again.", exception);
         }
     }
