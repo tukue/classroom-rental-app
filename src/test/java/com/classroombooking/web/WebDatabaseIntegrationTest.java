@@ -5,10 +5,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.junit.jupiter.api.BeforeEach;
 import java.time.Instant;
 import java.time.Clock;
+import java.time.OffsetDateTime;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -29,13 +31,25 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import com.classroombooking.domain.model.Booking;
+import com.classroombooking.domain.model.BookingUser;
+import com.classroombooking.domain.model.Classroom;
+import com.classroombooking.domain.model.CompanyCustomer;
+import com.classroombooking.domain.model.IndividualCustomer;
+import com.classroombooking.domain.repository.BookingAvailabilityRepository;
+import com.classroombooking.domain.repository.BookingRepository;
+import com.classroombooking.domain.repository.BookingScheduleRepository;
+import com.classroombooking.domain.repository.BookingUserRepository;
+import com.classroombooking.domain.repository.ClassroomRepository;
+import com.classroombooking.domain.repository.CustomerRepository;
+import com.classroombooking.domain.repository.EquipmentRepository;
 
 import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Real HTTP-to-JDBC integration tests; run only against an isolated PostgreSQL database. */
+/** Real HTTP and Hibernate-to-PostgreSQL integration tests; run only against an isolated database. */
 @EnabledIfSystemProperty(named = "db.integration", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"app.database.seed-demo=false", "server.servlet.session.cookie.secure=false"})
@@ -60,6 +74,13 @@ class WebDatabaseIntegrationTest {
 
     private RestTemplate http;
     @Autowired private AccountStore accounts;
+    @Autowired private CustomerRepository customerRepository;
+    @Autowired private ClassroomRepository classroomRepository;
+    @Autowired private EquipmentRepository equipmentRepository;
+    @Autowired private BookingRepository bookingRepository;
+    @Autowired private BookingScheduleRepository bookingScheduleRepository;
+    @Autowired private BookingAvailabilityRepository bookingAvailabilityRepository;
+    @Autowired private BookingUserRepository bookingUserRepository;
     private String loginEmail;
     private String staffEmail;
     private static final String LOGIN_PASSWORD = "isolated-test-password";
@@ -168,6 +189,50 @@ class WebDatabaseIntegrationTest {
             assertTrue(persistedSchedule.getBody().stream()
                     .anyMatch(found -> roomId.equals(found.get("classroomId").toString())));
         }
+    }
+
+    @Test
+    void hibernateRepositoriesPreserveDomainOperationsAgainstPostgres() {
+        testSuffix = UUID.randomUUID().toString();
+        String customerEmail = concurrentEmail(testSuffix);
+        String roomName = concurrentRoomName(testSuffix);
+        String contactEmail = "first-" + testSuffix + "@example.test";
+
+        var customer = customerRepository.save(new IndividualCustomer(
+                UUID.randomUUID(), "ORM Customer", customerEmail));
+        assertTrue(customer.customerNumber() > 0);
+        assertEquals(customer, customerRepository.findById(customer.id()).orElseThrow());
+        assertTrue(customerRepository.findAll().stream().anyMatch(found -> found.id().equals(customer.id())));
+        customerRepository.update(new CompanyCustomer(customer.id(), "ORM Company", customerEmail,
+                customer.customerNumber()));
+        assertEquals("ORM Company", customerRepository.findById(customer.id()).orElseThrow().name());
+
+        var room = classroomRepository.save(new Classroom(UUID.randomUUID(), roomName, 8, Set.of(), true));
+        assertEquals(room, classroomRepository.findById(room.id()).orElseThrow());
+        assertTrue(classroomRepository.findAll().stream().anyMatch(found -> found.id().equals(room.id())));
+        classroomRepository.update(new Classroom(room.id(), roomName, 12, Set.of(), false));
+        assertEquals(12, classroomRepository.findById(room.id()).orElseThrow().seatingCapacity());
+        assertNotNull(equipmentRepository.findAll());
+
+        var contact = bookingUserRepository.save(new BookingUser(UUID.randomUUID(), "ORM Contact", contactEmail));
+        assertEquals(contact, bookingUserRepository.findById(contact.id()).orElseThrow());
+        assertEquals(contact, bookingUserRepository.findByEmail(contactEmail).orElseThrow());
+
+        OffsetDateTime startsAt = OffsetDateTime.now().plusDays(2).withSecond(0).withNano(0);
+        Booking booking = new Booking(UUID.randomUUID(), customer.id(), contact.id(), room.id(),
+                startsAt, startsAt.plusHours(1), "ORM booking");
+        Booking saved = bookingRepository.save(booking, contact);
+        assertEquals(saved, bookingRepository.findById(saved.id()).orElseThrow());
+        assertEquals(List.of(saved), bookingRepository.findOverlapping(room.id(), startsAt, startsAt.plusHours(1)));
+        assertTrue(bookingAvailabilityRepository.findOverlapping(startsAt, startsAt.plusHours(1)).contains(saved));
+        assertTrue(bookingScheduleRepository.findAllUpcoming(startsAt).contains(saved));
+        assertTrue(bookingScheduleRepository.findUpcomingByClassroom(room.id(), startsAt).contains(saved));
+        assertTrue(bookingScheduleRepository.findUpcomingByCustomer(customer.id(), startsAt).contains(saved));
+
+        jdbc.update("DELETE FROM bookings WHERE booking_id = ?", saved.id());
+        jdbc.update("DELETE FROM booking_users WHERE booking_user_id = ?", contact.id());
+        classroomRepository.deleteById(room.id());
+        customerRepository.deleteById(customer.id());
     }
 
     @Test
