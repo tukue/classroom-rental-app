@@ -177,6 +177,29 @@ bash scripts/run-web-neon.sh
 
 This loads the private project `.env`, requires its `JDBC_URL`, username, and password, and starts Spring Boot with those settings. It does not fall back to a local database if managed configuration is missing. On Windows, with Java 25 configured, run `scripts\run-web-neon.bat` using Git Bash. The local `.run-web.bat` helper delegates to the same launcher.
 
+### Test a booking against Neon from the local web app
+
+This walkthrough creates real records in the configured Neon database. Choose a future time and a room/time slot confirmed to be available; bookings are persisted and are not automatically removed.
+
+1. With Java 25 and Maven configured, load the private Neon settings and allow the local HTTP session cookie:
+
+   ```bash
+   set -a
+   source .env
+   set +a
+   export SESSION_COOKIE_SECURE=false
+   mvn spring-boot:run
+   ```
+
+   Keep the app running. This uses the `JDBC_URL`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` loaded from `.env`; do not start Docker Compose or the integration-test suite for this Neon walkthrough.
+
+2. Open <http://localhost:8080/login> and sign in with an existing Neon staff/admin account. Do not set bootstrap credentials to reset an existing account; bootstrap only provisions when the staff-account table is empty.
+3. Open **Customers** and register a clearly labelled test customer with an email you control, unless you already have a suitable test customer.
+4. Open **Book a room**, choose a future start and end time, and select **Find available rooms**. Select a room shown as available, enter the test customer and booking contact details, and submit the booking.
+5. Confirm the success response, then open **Schedule** and verify the booking appears. Refresh the page to confirm it was read back from Neon. Stop the local app with `Ctrl+C` when done.
+
+Use only a slot intended for testing: the booking is written to Neon and remains there after the local app stops.
+
 Web startup uses the JDBC `DatabaseInitializer` and the project's versioned JDBC migration runner. A clean database runs `db/migrations/V1__initial_schema.sql`; an existing database with the complete legacy schema is recorded at V1 without rerunning the creation script. Incomplete legacy schemas and databases with a newer version stop startup. Applied versions and SHA-256 checksums are recorded in `schema_migrations`, so editing an applied script is rejected. Add future migrations as numbered SQL files and register them in `SchemaMigrationRunner`. Demonstration inventory is not seeded during normal web startup; set `app.database.seed-demo=true` only for a development/test run that needs the sample rooms. The browser verification script enables this setting for its containerized PostgreSQL test database. Verification scripts use containerized PostgreSQL test databases, not Neon. The browser runner supplies its test database JDBC URL explicitly. The configured managed JDBC connection was verified on 2026-12-07 using `DatabaseConnectionTest`, which enforces server-side read-only mode and does not initialize schema or change data.
 
 To verify Hibernate mappings and execute a read-only query against the configured database without running migrations or seed logic, source `.env` and run the opt-in probe:
