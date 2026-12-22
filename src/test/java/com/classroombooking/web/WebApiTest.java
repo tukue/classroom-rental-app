@@ -16,6 +16,7 @@ import com.classroombooking.infrastructure.database.ConnectionFactory;
 import com.classroombooking.infrastructure.database.DatabaseInitializer;
 import com.classroombooking.domain.repository.BookingAvailabilityRepository;
 import com.classroombooking.domain.repository.BookingRepository;
+import com.classroombooking.domain.repository.BookingScheduleRepository;
 import com.classroombooking.domain.repository.BookingUserRepository;
 import com.classroombooking.domain.repository.ClassroomRepository;
 import com.classroombooking.domain.repository.CustomerRepository;
@@ -118,6 +119,9 @@ class WebApiTest {
 
     @MockitoBean
     private BookingRepository bookingRepository;
+
+    @MockitoBean
+    private BookingScheduleRepository bookingScheduleRepository;
 
     @MockitoBean
     private BookingUserRepository bookingUserRepository;
@@ -381,18 +385,18 @@ class WebApiTest {
         var start = OffsetDateTime.parse("2026-12-01T00:00Z");
         var booking = new Booking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 UUID.randomUUID(), start, start.plusHours(1), "At frozen cutoff");
-        when(bookingRepository.findAllUpcoming(any())).thenReturn(List.of(booking));
+        when(bookingScheduleRepository.findAllUpcoming(any())).thenReturn(List.of(booking));
 
         mockMvc.perform(get("/api/bookings/upcoming"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(booking.id().toString()));
-        org.mockito.Mockito.verify(bookingRepository).findAllUpcoming(
+        org.mockito.Mockito.verify(bookingScheduleRepository).findAllUpcoming(
                 OffsetDateTime.parse("2026-12-01T01:00+01:00"));
     }
 
     @Test
     void listsAllUpcomingBookings() throws Exception {
-        when(bookingRepository.findAllUpcoming(any())).thenReturn(List.of(sampleBooking()));
+        when(bookingScheduleRepository.findAllUpcoming(any())).thenReturn(List.of(sampleBooking()));
 
         mockMvc.perform(get("/api/bookings/upcoming"))
                 .andExpect(status().isOk())
@@ -403,7 +407,7 @@ class WebApiTest {
     @Test
     void listsUpcomingBookingsForOneClassroom() throws Exception {
         Booking booking = sampleBooking();
-        when(bookingRepository.findUpcomingByClassroom(eq(booking.classroomId()), any()))
+        when(bookingScheduleRepository.findUpcomingByClassroom(eq(booking.classroomId()), any()))
                 .thenReturn(List.of(booking));
 
         mockMvc.perform(get("/api/bookings/upcoming")
@@ -418,7 +422,7 @@ class WebApiTest {
     @Test
     void listsUpcomingBookingsForOneCustomer() throws Exception {
         Booking booking = sampleBooking();
-        when(bookingRepository.findUpcomingByCustomer(eq(booking.customerId()), any()))
+        when(bookingScheduleRepository.findUpcomingByCustomer(eq(booking.customerId()), any()))
                 .thenReturn(List.of(booking));
 
         mockMvc.perform(get("/api/bookings/upcoming")
