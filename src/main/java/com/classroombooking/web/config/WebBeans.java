@@ -15,6 +15,13 @@ import com.classroombooking.domain.repository.CustomerRepository;
 import com.classroombooking.domain.repository.EquipmentRepository;
 import com.classroombooking.infrastructure.database.ConnectionFactory;
 import com.classroombooking.infrastructure.database.DatabaseInitializer;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingAvailabilityRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingScheduleRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingUserRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaClassroomRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaCustomerRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaEquipmentRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.sql.SQLException;
@@ -28,11 +35,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 
 /** Wires web services to their domain ports; web persistence is provided by Hibernate adapters. */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(WebDatabaseProperties.class)
+@Import({JpaBookingAvailabilityRepository.class, JpaBookingRepository.class,
+        JpaBookingScheduleRepository.class, JpaBookingUserRepository.class,
+        JpaClassroomRepository.class, JpaCustomerRepository.class, JpaEquipmentRepository.class})
 public class WebBeans {
 
     /** Schema migrations must complete before Hibernate validates the database schema. */
