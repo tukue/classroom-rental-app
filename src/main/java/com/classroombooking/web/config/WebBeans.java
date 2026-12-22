@@ -36,6 +36,7 @@ import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 
 /** Wires web services to their domain ports; web persistence is provided by Hibernate adapters. */
@@ -49,16 +50,21 @@ public class WebBeans {
 
     /** Schema migrations must complete before Hibernate validates the database schema. */
     @Bean
-    static BeanFactoryPostProcessor entityManagerFactoryAfterMigrations() {
+    static BeanFactoryPostProcessor entityManagerFactoryAfterMigrations(Environment environment) {
         return beanFactory -> {
-            if (beanFactory.containsBeanDefinition("entityManagerFactory")) {
-                BeanDefinition definition = beanFactory.getBeanDefinition("entityManagerFactory");
-                String[] existing = definition.getDependsOn();
-                String[] dependencies = existing == null ? new String[1] : java.util.Arrays.copyOf(existing,
-                        existing.length + 1);
-                dependencies[dependencies.length - 1] = "databaseInitializer";
-                definition.setDependsOn(dependencies);
+            if (!beanFactory.containsBeanDefinition("entityManagerFactory")) {
+                if (environment.getProperty("app.jpa.require-entity-manager-factory", Boolean.class, true)) {
+                    throw new IllegalStateException("Bean 'entityManagerFactory' not found; cannot guarantee "
+                            + "database migrations run before Hibernate schema validation.");
+                }
+                return;
             }
+            BeanDefinition definition = beanFactory.getBeanDefinition("entityManagerFactory");
+            String[] existing = definition.getDependsOn();
+            String[] dependencies = existing == null ? new String[1] : java.util.Arrays.copyOf(existing,
+                    existing.length + 1);
+            dependencies[dependencies.length - 1] = "databaseInitializer";
+            definition.setDependsOn(dependencies);
         };
     }
 
