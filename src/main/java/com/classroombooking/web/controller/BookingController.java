@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import java.security.Principal;
 
 /** REST endpoint for creating bookings. */
 @RestController
@@ -29,9 +30,14 @@ public class BookingController {
         this.requirementsFactory = requirementsFactory;
     }
 
+    /** Compatibility entry point for direct calls outside an authenticated web request. */
+    public CreatedBookingResponse create(CreateBookingRequest request) {
+        return create(request, null);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public CreatedBookingResponse create(@Valid @RequestBody CreateBookingRequest request) {
+    public CreatedBookingResponse create(@Valid @RequestBody CreateBookingRequest request, Principal principal) {
         // Direct Java calls do not run Bean Validation; preserve the same rejection here.
         if (request.minCapacity() < 0) {
             throw new IllegalArgumentException("minCapacity must not be negative.");
@@ -49,7 +55,9 @@ public class BookingController {
                 request.endsAt(),
                 requirements,
                 request.comments());
-        Booking booking = bookingService.createBooking(bookingRequest);
+        Booking booking = principal == null
+                ? bookingService.createBooking(bookingRequest)
+                : bookingService.createBooking(bookingRequest, principal.getName());
         return CreatedBookingResponse.from(booking);
     }
 

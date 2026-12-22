@@ -1,0 +1,39 @@
+package com.classroombooking.infrastructure.persistence.jpa;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+@Entity
+@Table(name = "bookings")
+class BookingEntity {
+    @Id
+    @Column(name = "booking_id", nullable = false)
+    UUID id;
+
+    @Column(name = "customer_id", nullable = false)
+    UUID customerId;
+
+    @Column(name = "booking_user_id", nullable = false)
+    UUID bookingUserId;
+
+    @Column(name = "classroom_id", nullable = false)
+    UUID classroomId;
+
+    @Column(name = "starts_at", nullable = false)
+    OffsetDateTime startsAt;
+
+    @Column(name = "ends_at", nullable = false)
+    OffsetDateTime endsAt;
+
+    @Column(columnDefinition = "text")
+    String comments;
+
+    @Column(name = "created_by_username", length = 254)
+    String createdByUsername;
+
+    protected BookingEntity() { }
+}

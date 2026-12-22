@@ -42,6 +42,10 @@ public final class BookingService {
     }
 
     public Booking createBooking(BookingRequest request) {
+        return createBooking(request, null);
+    }
+
+    public Booking createBooking(BookingRequest request, String createdByUsername) {
         Objects.requireNonNull(request, "request");
         if (request.startsAt().toInstant().isBefore(clock.instant())) {
             throw new IllegalArgumentException("Booking start must not be in the past.");
@@ -61,7 +65,7 @@ public final class BookingService {
                 .orElseGet(() -> new BookingUser(
                         UUID.randomUUID(), request.bookingUserName(), request.bookingUserEmail()));
         Booking booking = new Booking(UUID.randomUUID(), customer.id(), bookingUser.id(), classroom.id(),
-                request.startsAt(), request.endsAt(), request.comments());
+                request.startsAt(), request.endsAt(), request.comments(), createdByUsername);
         return bookingRepository.save(booking, bookingUser);
     }
 }

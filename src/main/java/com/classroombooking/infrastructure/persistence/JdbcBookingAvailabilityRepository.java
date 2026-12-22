@@ -29,7 +29,7 @@ public final class JdbcBookingAvailabilityRepository implements BookingAvailabil
     @Override
     public List<Booking> findOverlapping(OffsetDateTime startsAt, OffsetDateTime endsAt) {
         String sql = "SELECT booking_id, customer_id, booking_user_id, classroom_id, starts_at, "
-                + "ends_at, comments FROM bookings WHERE starts_at < ? AND ends_at > ?";
+                + "ends_at, comments, created_by_username FROM bookings WHERE starts_at < ? AND ends_at > ?";
         List<Booking> bookings = new ArrayList<>();
         try (Connection connection = connectionFactory.openConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -56,6 +56,6 @@ public final class JdbcBookingAvailabilityRepository implements BookingAvailabil
                 resultSet.getObject("classroom_id", UUID.class),
                 resultSet.getObject("starts_at", OffsetDateTime.class),
                 resultSet.getObject("ends_at", OffsetDateTime.class),
-                resultSet.getString("comments"));
+                resultSet.getString("comments"), resultSet.getString("created_by_username"));
     }
 }

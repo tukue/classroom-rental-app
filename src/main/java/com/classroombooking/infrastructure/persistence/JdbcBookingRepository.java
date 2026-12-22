@@ -25,7 +25,7 @@ import java.util.logging.Logger;
 public final class JdbcBookingRepository implements BookingRepository, BookingScheduleRepository {
     private static final Logger LOGGER = Logger.getLogger(JdbcBookingRepository.class.getName());
     private static final String BOOKING_COLUMNS = "booking_id, customer_id, booking_user_id, "
-            + "classroom_id, starts_at, ends_at, comments";
+            + "classroom_id, starts_at, ends_at, comments, created_by_username";
 
     private final ConnectionFactory connectionFactory;
 
@@ -37,7 +37,7 @@ public final class JdbcBookingRepository implements BookingRepository, BookingSc
     @Override
     public Booking save(Booking booking, BookingUser bookingUser) {
         String sql = "INSERT INTO bookings (booking_id, customer_id, booking_user_id, classroom_id, "
-                + "starts_at, ends_at, comments) VALUES (?, ?, ?, ?, ?, ?, ?)";
+                + "starts_at, ends_at, comments, created_by_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection connection = connectionFactory.openConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -48,7 +48,7 @@ public final class JdbcBookingRepository implements BookingRepository, BookingSc
                 UUID persistedBookingUserId = findOrCreateBookingUser(connection, bookingUser);
                 Booking persistedBooking = new Booking(booking.id(), booking.customerId(),
                         persistedBookingUserId, booking.classroomId(), booking.startsAt(),
-                        booking.endsAt(), booking.comments());
+                        booking.endsAt(), booking.comments(), booking.createdByUsername());
                 try (PreparedStatement statement = connection.prepareStatement(sql)) {
                     statement.setObject(1, persistedBooking.id());
                     statement.setObject(2, persistedBooking.customerId());
@@ -57,6 +57,7 @@ public final class JdbcBookingRepository implements BookingRepository, BookingSc
                     statement.setObject(5, persistedBooking.startsAt());
                     statement.setObject(6, persistedBooking.endsAt());
                     statement.setString(7, persistedBooking.comments());
+                    statement.setString(8, persistedBooking.createdByUsername());
                     statement.executeUpdate();
                 }
                 connection.commit();
@@ -185,7 +186,7 @@ public final class JdbcBookingRepository implements BookingRepository, BookingSc
                 resultSet.getObject("classroom_id", UUID.class),
                 resultSet.getObject("starts_at", OffsetDateTime.class),
                 resultSet.getObject("ends_at", OffsetDateTime.class),
-                resultSet.getString("comments"));
+                resultSet.getString("comments"), resultSet.getString("created_by_username"));
     }
 
     private void rollback(Connection connection, Exception original) {

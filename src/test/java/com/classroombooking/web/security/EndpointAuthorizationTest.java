@@ -103,7 +103,7 @@ class EndpointAuthorizationTest {
         when(classrooms.create(anyString(), anyInt(), anyList(), anyBoolean())).thenReturn(room);
         when(classrooms.update(any(), anyString(), anyInt(), anyList(), anyBoolean())).thenReturn(room);
         when(requirements.create(anyInt(), any(), anyBoolean())).thenReturn(new RoomRequirements(1, Set.of(), false));
-        when(bookings.createBooking(any())).thenReturn(new Booking(ID, ID, ID, ID,
+        when(bookings.createBooking(any(), anyString())).thenReturn(new Booking(ID, ID, ID, ID,
                 OffsetDateTime.parse("2027-01-04T09:00:00Z"), OffsetDateTime.parse("2027-01-04T10:00:00Z"), ""));
     }
 

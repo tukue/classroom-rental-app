@@ -6,7 +6,13 @@ import java.util.UUID;
 
 /** A time reservation linking a classroom, customer, and creating booking user. */
 public record Booking(UUID id, UUID customerId, UUID bookingUserId, UUID classroomId,
-                      OffsetDateTime startsAt, OffsetDateTime endsAt, String comments) {
+                      OffsetDateTime startsAt, OffsetDateTime endsAt, String comments,
+                      String createdByUsername) {
+    public Booking(UUID id, UUID customerId, UUID bookingUserId, UUID classroomId,
+                   OffsetDateTime startsAt, OffsetDateTime endsAt, String comments) {
+        this(id, customerId, bookingUserId, classroomId, startsAt, endsAt, comments, null);
+    }
+
     public Booking {
         Objects.requireNonNull(startsAt, "startsAt");
         Objects.requireNonNull(endsAt, "endsAt");
