@@ -105,7 +105,7 @@ Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration
 
 ## Follow-up — Move web persistence to Hibernate
 
-Status: **implemented and verified (2026-12-22)**. Hibernate entities map the existing PostgreSQL schema, and web repository adapters implement the existing domain repository ports. The console remains on JDBC. SQL migrations remain authoritative, and Hibernate is configured to validate rather than create, update, or drop the schema.
+Status: implemented and verified . Hibernate entities map the existing PostgreSQL schema, and web repository adapters implement the existing domain repository ports. The console remains on JDBC. SQL migrations remain authoritative, and Hibernate is configured to validate rather than create, update, or drop the schema.
 
 - [x] Implement Hibernate adapters for customer, classroom, equipment, booking-contact, booking, availability, and schedule repository operations.
 - [x] Preserve transactional booking writes, overlap handling, and operator attribution while keeping SQL migrations responsible for schema changes.
