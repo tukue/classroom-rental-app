@@ -1,6 +1,6 @@
 # Authentication and authorization requirements
 
-Status: account foundation, session authentication, and authorization for existing endpoints implemented.
+Status: session authentication, role authorization, and administrator-managed staff accounts implemented.
 
 ## Purpose and scope
 
@@ -32,7 +32,9 @@ Each increment must have focused acceptance tests before the next increment begi
   Only ADMIN can create, update, or delete classrooms. Unsupported routes and methods are denied.
 - The frontend loads its own account before showing classroom management controls. Staff retain
   classroom browsing and booking actions. Server-side checks enforce permissions independently.
-- There are no default credentials. Account management and active-session revocation remain planned.
+- There are no default credentials. Administrators can create accounts, reset passwords, and
+  enable or disable accounts; password and enabled-status changes revoke registered sessions.
+- The last enabled administrator cannot be disabled, and administrators cannot disable their own account.
 
 Restrict access to trusted users until login abuse controls and deployment hardening are implemented.
 
@@ -47,6 +49,8 @@ on later requests. Credentials and authentication tokens are not stored in brows
 | `AccountStore` | Implements `UserDetailsService`; loads normalized email logins, encoded passwords, roles, and enabled status from PostgreSQL. |
 | `AccountConfig` | Supplies the delegating password encoder used to create and verify BCrypt password hashes. |
 | `AdminBootstrap` | Provisions the first administrator only when explicitly configured and the account table is empty. Incomplete settings fail before database access. |
+| `AccountManagementService` | Applies account lifecycle changes, protects the last enabled administrator, and expires sessions after password/status changes. |
+| `AdminAccountController` | Exposes admin-only account listing, creation, password reset, and enabled-status endpoints. |
 | `WebSecurityConfig` | Configures form login, explicit staff/admin endpoint permissions, deny-by-default routing, session handling, CSRF, cache protection, and JSON access failures. |
 | `SessionController` | Exposes the current account and the CSRF token metadata needed by the browser. |
 | `app.js` | Adds CSRF tokens to writes, submits logout, and returns users to login after session loss. |
@@ -74,6 +78,10 @@ failed login displays its message rather than redirecting back to the plain logi
 | `GET /api/auth/csrf` | Public | Returns `headerName`, `parameterName`, and `token` for the current session. |
 | `GET /api/auth/me` | Authenticated | Returns only `username` and `roles`. |
 | `POST /logout` | Session logout, CSRF required | Invalidates the current session. |
+| `GET /api/admin/accounts` | ADMIN | Lists account email, role, enabled state, and creation time; never returns password hashes. |
+| `POST /api/admin/accounts` | ADMIN, CSRF required | Creates a STAFF or ADMIN account with a validated password. |
+| `PUT /api/admin/accounts/{username}/password` | ADMIN, CSRF required | Resets the password and expires that account's active sessions. |
+| `PATCH /api/admin/accounts/{username}/enabled` | ADMIN, CSRF required | Enables or disables the account; disabling expires its active sessions. |
 
 Protected API requests without a session receive JSON `401`. Denied requests and invalid
 CSRF tokens receive JSON `403`; CSRF validation can run before authentication checks.
@@ -110,11 +118,13 @@ shared staff credentials are not supported.
 | Create bookings | Deny | Allow | Allow |
 | View upcoming schedules for all customers/classrooms | Deny | Allow | Allow |
 | Create, update, and delete classrooms | Deny | Deny | Allow |
-| Create accounts and manage roles/enabled status (planned) | Deny | Deny | Planned |
+| List and create accounts; assign STAFF/ADMIN at creation | Deny | Deny | Allow |
+| Reset account passwords | Deny | Deny | Allow |
+| Enable or disable accounts | Deny | Deny | Allow |
 
 Unknown endpoints and HTTP methods are denied by default. The login page and explicit
 public assets remain available without a session. Hiding a frontend control is not an
-authorization check. Account administration has no endpoints in this increment.
+authorization check; account-management API routes independently require ADMIN.
 
 ### Endpoint enforcement
 
@@ -125,6 +135,8 @@ authorization check. Account administration has no endpoints in this increment.
 | `GET /api/classrooms`, `GET /api/equipment` | STAFF or ADMIN |
 | `GET /api/rooms/search`, `POST /api/bookings`, `GET /api/bookings/upcoming` | STAFF or ADMIN |
 | `POST /api/classrooms`, `PUT /api/classrooms/{id}`, `DELETE /api/classrooms/{id}` | ADMIN |
+| `GET /api/admin/accounts`, `POST /api/admin/accounts` | ADMIN |
+| `PUT /api/admin/accounts/{username}/password`, `PATCH /api/admin/accounts/{username}/enabled` | ADMIN |
 
 Permissions are checked in the security filter chain before controllers and application
 services run. ADMIN is included explicitly wherever STAFF is permitted. The role comes
@@ -135,8 +147,8 @@ The frontend obtains its roles from `/api/auth/me`. The classroom creation form 
 only administrators see it and the Edit/Delete actions. Staff can still browse classrooms and
 start bookings. Role-aware display does not grant permission to an API operation.
 
-Roles in existing sessions reflect the account at login. Revoking sessions after role,
-password, or enabled-status changes is part of the planned account-management increment.
+Session registry revocation expires existing sessions after password resets or account disabling.
+Disabling the current administrator and disabling the last enabled administrator are rejected.
 The privileged local console continues to use the same services independently of web roles.
 
 ## Functional requirements
@@ -150,11 +162,11 @@ The privileged local console continues to use the same services independently of
 | AUTH-05 | Authenticate enabled accounts. | Implemented | Valid credentials establish a session; invalid credentials and unknown accounts return the same generic failure; disabled accounts cannot log in. |
 | AUTH-06 | Expose the current authenticated identity. | Implemented | Authenticated users can read their own login and roles; anonymous requests receive JSON `401`; responses contain no password or hash. |
 | AUTH-07 | End sessions on logout. | Implemented | Logout requires POST and a valid CSRF token; the session is invalidated and cannot access protected resources afterward. |
-| AUTH-08 | Enforce the permission matrix. | Implemented for existing endpoints | Anonymous access is rejected; staff cannot administer classrooms or accounts; administrators can perform those operations; denied requests cause no business writes. |
+| AUTH-08 | Enforce the permission matrix. | Implemented | Anonymous access is rejected; staff cannot administer classrooms or accounts; administrators can perform those operations; denied requests cause no business writes. |
 | AUTH-09 | Provide a minimal login experience. | Implemented | Unauthenticated page navigation reaches the login screen; successful login opens the application; session expiry returns the user to login; errors are clear and generic. |
 | AUTH-10 | Attribute web bookings to the authenticated operator. | Planned | Store a server-derived account reference separately from the booking contact. Request-supplied creator identities cannot override it. Preserve historical bookings with unknown attribution. |
-| AUTH-11 | Support administrator-managed accounts. | Planned | Only admins can create accounts, assign supported roles, or enable/disable accounts. No public registration or client-selected privileges are accepted. |
-| AUTH-12 | Apply account changes to existing access. | Planned | Disabling an account, changing its role, or resetting its password revokes its active sessions. Prevent disabling or demoting the last enabled administrator. |
+| AUTH-11 | Support administrator-managed accounts. | Implemented | Only admins can list/create accounts, assign STAFF/ADMIN at creation, reset passwords, or enable/disable accounts. No public registration or client-selected privileges are accepted. |
+| AUTH-12 | Apply account changes to existing access. | Implemented | Disabling an account or resetting its password expires active sessions. An administrator cannot disable their own account or the last enabled administrator. |
 
 
 ## Session and request security

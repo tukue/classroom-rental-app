@@ -6,6 +6,8 @@ import com.classroombooking.application.classroom.ClassroomInUseException;
 import com.classroombooking.application.equipment.EquipmentNotRegisteredException;
 import com.classroombooking.application.persistence.PersistenceException;
 import com.classroombooking.web.dto.Dtos.ErrorResponse;
+import com.classroombooking.web.security.AccountAlreadyExistsException;
+import com.classroombooking.web.security.AccountNotFoundException;
 import java.time.format.DateTimeParseException;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -64,6 +66,18 @@ public class ApiExceptionAdvice {
     @ExceptionHandler(BookingDuplicateException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse conflict(BookingDuplicateException exception) {
+        return new ErrorResponse(exception.getMessage());
+    }
+
+    @ExceptionHandler(AccountAlreadyExistsException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse accountConflict(AccountAlreadyExistsException exception) {
+        return new ErrorResponse(exception.getMessage());
+    }
+
+    @ExceptionHandler(AccountNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse accountNotFound(AccountNotFoundException exception) {
         return new ErrorResponse(exception.getMessage());
     }
 

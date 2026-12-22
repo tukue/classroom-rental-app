@@ -21,6 +21,7 @@
   <button data-tab="classrooms">Classrooms</button>
   <button data-tab="search">Book a room</button>
   <button data-tab="schedule">Schedule</button>
+  <button data-tab="accounts" id="accounts-tab" hidden>Staff accounts</button>
 </nav>
 <datalist id="equipment-options"></datalist>
 <div id="equipment-retry" hidden><button type="button" onclick="loadEquipmentCatalog()">Reload equipment list</button></div>
@@ -144,6 +145,44 @@
     <div id="sc-msg" class="msg" role="status" aria-live="polite" tabindex="-1"></div>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable results"><table style="margin-top:1rem"><thead><tr><th>Starts</th><th>Ends</th><th>Classroom nr</th><th>Customer nr</th><th>Comments</th></tr></thead>
     <tbody id="sc-list"><tr><td colspan="5" class="muted">No bookings loaded.</td></tr></tbody></table></div>
+  </div>
+</section>
+
+<section id="accounts" class="tab">
+  <div class="card">
+    <h2>Staff accounts</h2>
+    <p class="muted">Create staff or administrator logins. Passwords must be at least 15 characters.</p>
+    <form id="account-create-form" onsubmit="event.preventDefault(); createAccount()">
+      <div class="row">
+        <div><label for="account-email">Email</label><input id="account-email" type="email" maxlength="254" autocomplete="off" required></div>
+        <div><label for="account-password">Temporary password</label><input id="account-password" type="password" minlength="15" maxlength="72" autocomplete="new-password" required></div>
+        <div><label for="account-role">Role</label><select id="account-role"><option value="STAFF">Staff</option><option value="ADMIN">Administrator</option></select></div>
+      </div>
+      <button id="account-create-submit" class="action" type="submit">Create account</button>
+    </form>
+    <div id="account-create-msg" class="msg" role="status" aria-live="polite" tabindex="-1"></div>
+  </div>
+  <div class="card" id="account-reset-panel" hidden>
+    <h2>Reset password</h2>
+    <p>Set a new password for <strong id="account-reset-name"></strong>. Their active sessions will be revoked.</p>
+    <form id="account-reset-form" onsubmit="event.preventDefault(); resetAccountPassword()">
+      <label for="account-reset-password">New password</label>
+      <input id="account-reset-password" type="password" minlength="15" maxlength="72" autocomplete="new-password" required>
+      <button id="account-reset-submit" class="action" type="submit">Save new password</button>
+      <button type="button" onclick="cancelAccountPasswordReset()">Cancel</button>
+    </form>
+    <div id="account-reset-msg" class="msg" role="status" aria-live="polite" tabindex="-1"></div>
+  </div>
+  <div class="card">
+    <div class="actions account-list-heading">
+      <h2>Accounts</h2>
+      <button type="button" onclick="loadStaffAccounts()">Refresh</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Staff account list">
+      <table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+      <tbody id="account-list"><tr><td colspan="5" class="muted">Open Staff accounts to load users.</td></tr></tbody></table>
+    </div>
+    <div id="account-list-msg" class="msg" role="status" aria-live="polite" tabindex="-1"></div>
   </div>
 </section>
 

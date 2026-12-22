@@ -55,7 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Web-layer tests with mocked JDBC repositories; no database required. */
-@SpringBootTest
+@SpringBootTest(properties =
+        "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration,org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration")
 @AutoConfigureMockMvc(addFilters = false)
 class WebApiTest {
     @ParameterizedTest

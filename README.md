@@ -65,6 +65,7 @@ Migration V2 assigns existing customers numbers once in database name/UUID order
 
 - Java 25 and Maven
 - Spring Boot 3.5 (web layer: REST controllers, static frontend, bean wiring)
+- Spring Data JPA and Hibernate are enabled in schema-validation-only mode; SQL migrations remain authoritative
 - PostgreSQL 17
 - JDBC and the PostgreSQL driver (the database remains PostgreSQL for both application entry points)
 - HikariCP for Spring Boot's bounded PostgreSQL connection pool
@@ -166,7 +167,7 @@ The JDBC URL may be shell-quoted in `.env`; the web configuration removes the su
 
 Spring binds `JDBC_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `app.database.seed-demo` into the typed `WebDatabaseProperties` configuration. It validates the JDBC URL and required credentials before constructing the pool.
 
-The web app still connects to PostgreSQL using JDBC. HikariCP only manages/reuses a bounded set of database connections; it does not replace PostgreSQL or alter repository SQL. Defaults are 10 maximum connections and 1 minimum idle connection. Override these with `DB_POOL_MAX_SIZE` and `DB_POOL_MIN_IDLE`; connection timeout and maximum lifetime are configurable with `DB_POOL_CONNECTION_TIMEOUT_MS` and `DB_POOL_MAX_LIFETIME_MS`.
+The web app currently uses JDBC repositories against PostgreSQL. Spring Data JPA and Hibernate are present in validation-only mode (`spring.jpa.hibernate.ddl-auto=validate`) as the first step of a gradual persistence migration; no JPA entities or Spring Data repositories are wired yet, so Hibernate currently has no mapped tables to validate. The versioned SQL migrations remain authoritative, and Hibernate is configured not to create, update, or drop the schema. `spring.jpa.open-in-view=false` avoids keeping persistence sessions open across web requests. HikariCP manages a bounded set of database connections. Defaults are 10 maximum connections and 1 minimum idle connection. Override these with `DB_POOL_MAX_SIZE` and `DB_POOL_MIN_IDLE`; connection timeout and maximum lifetime are configurable with `DB_POOL_CONNECTION_TIMEOUT_MS` and `DB_POOL_MAX_LIFETIME_MS`.
 
 To use the configured managed Neon database for the web app, run:
 

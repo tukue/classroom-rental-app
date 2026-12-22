@@ -8,6 +8,7 @@ function activateTab(tab) {
   if (tab === 'customers') loadCustomers();
   if (tab === 'classrooms') loadClassrooms();
   if (tab === 'schedule') scopeChanged();
+  if (tab === 'accounts' && isAdmin()) loadStaffAccounts();
   document.querySelectorAll('nav button').forEach(button => {
     button.setAttribute('aria-current', button.dataset.tab === tab ? 'page' : 'false');
   });
@@ -513,10 +514,107 @@ function isAdmin() {
   return currentAccount?.roles?.includes('ADMIN') === true;
 }
 
+/* ---------- administrator-managed staff accounts ---------- */
+let staffAccounts = [];
+let accountBeingReset = null;
+
+async function loadStaffAccounts() {
+  if (!isAdmin()) return;
+  $('account-list').innerHTML = tableMessage(5, 'Loading staff accounts…');
+  try {
+    staffAccounts = await api('/api/admin/accounts');
+    $('account-list').innerHTML = staffAccounts.length
+      ? staffAccounts.map((account, index) => `<tr>
+          <td>${esc(account.username)}</td><td><span class="badge">${esc(account.role)}</span></td>
+          <td>${account.enabled ? 'Enabled' : 'Disabled'}</td><td>${esc(formatAccountDate(account.createdAt))}</td>
+          <td><div class="actions">
+            <button type="button" onclick="beginAccountPasswordReset(${index})">Reset password</button>
+            <button type="button" class="${account.enabled ? 'delete' : ''}" onclick="toggleAccountEnabled(${index})">${account.enabled ? 'Disable' : 'Enable'}</button>
+          </div></td></tr>`).join('')
+      : tableMessage(5, 'No staff accounts found.');
+  } catch (error) {
+    $('account-list').innerHTML = tableMessage(5, 'Staff accounts could not be loaded. Select Refresh to retry.');
+    show('account-list-msg', error.message, false);
+  }
+}
+
+async function createAccount() {
+  const form = $('account-create-form');
+  const submit = $('account-create-submit');
+  if (submit.disabled || !form.reportValidity()) return;
+  hide('account-create-msg');
+  submit.disabled = true;
+  try {
+    await api('/api/admin/accounts', {method:'POST', body:JSON.stringify({
+      username:$('account-email').value.trim(), password:$('account-password').value,
+      role:$('account-role').value
+    })});
+    form.reset();
+    show('account-create-msg', 'Staff account created.', true);
+    await loadStaffAccounts();
+  } catch (error) { show('account-create-msg', error.message, false); }
+  finally { submit.disabled = false; }
+}
+
+function beginAccountPasswordReset(index) {
+  const account = staffAccounts[index];
+  if (!account) return;
+  accountBeingReset = account.username;
+  $('account-reset-name').textContent = account.username;
+  $('account-reset-panel').hidden = false;
+  $('account-reset-form').reset();
+  hide('account-reset-msg');
+  $('account-reset-password').focus();
+}
+
+function cancelAccountPasswordReset() {
+  accountBeingReset = null;
+  $('account-reset-panel').hidden = true;
+  $('account-reset-form').reset();
+  hide('account-reset-msg');
+}
+
+async function resetAccountPassword() {
+  const form = $('account-reset-form');
+  const submit = $('account-reset-submit');
+  if (!accountBeingReset || submit.disabled || !form.reportValidity()) return;
+  submit.disabled = true;
+  hide('account-reset-msg');
+  try {
+    await api('/api/admin/accounts/' + encodeURIComponent(accountBeingReset) + '/password', {
+      method:'PUT', body:JSON.stringify({password:$('account-reset-password').value})
+    });
+    show('account-reset-msg', 'Password updated. The account’s active sessions were revoked.', true);
+    form.reset();
+    accountBeingReset = null;
+    await loadStaffAccounts();
+  } catch (error) { show('account-reset-msg', error.message, false); }
+  finally { submit.disabled = false; }
+}
+
+async function toggleAccountEnabled(index) {
+  const account = staffAccounts[index];
+  if (!account) return;
+  hide('account-list-msg');
+  try {
+    await api('/api/admin/accounts/' + encodeURIComponent(account.username) + '/enabled', {
+      method:'PATCH', body:JSON.stringify({enabled:!account.enabled})
+    });
+    show('account-list-msg', account.enabled
+      ? 'Account disabled and active sessions revoked.' : 'Account enabled.', true);
+    await loadStaffAccounts();
+  } catch (error) { show('account-list-msg', error.message, false); }
+}
+
+function formatAccountDate(value) {
+  return value ? new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'}).format(new Date(value)) : '';
+}
+
 async function initialize() {
   try {
     currentAccount = await api('/api/auth/me');
     $('classroom-admin').hidden = !isAdmin();
+    $('accounts-tab').hidden = !isAdmin();
     await Promise.all([loadCustomers(), loadEquipmentCatalog()]);
   } catch (error) {
     $('classroom-admin').hidden = true;
