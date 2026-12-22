@@ -218,7 +218,8 @@ class WebDatabaseIntegrationTest {
         form.add(csrf.get("parameterName").toString(), csrf.get("token").toString());
         var response = deniedLogin.postForEntity(url("/login"), form, String.class);
         assertEquals(302, response.getStatusCode().value());
-        assertEquals("/login?error", response.getHeaders().getLocation().toString());
+        assertEquals("/login?error", response.getHeaders().getLocation().getPath()
+                + "?" + response.getHeaders().getLocation().getQuery());
 
         var enabled = http.exchange(url(accountPath + "/enabled"), HttpMethod.PATCH,
                 new HttpEntity<>(Map.of("enabled", true)), MAP);
