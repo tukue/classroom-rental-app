@@ -6,14 +6,22 @@ import com.classroombooking.application.classroom.ClassroomService;
 import com.classroombooking.application.customer.CustomerService;
 import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
 import com.classroombooking.application.roomsearch.RoomSearchService;
+import com.classroombooking.domain.repository.BookingAvailabilityRepository;
+import com.classroombooking.domain.repository.BookingRepository;
+import com.classroombooking.domain.repository.BookingScheduleRepository;
+import com.classroombooking.domain.repository.BookingUserRepository;
+import com.classroombooking.domain.repository.ClassroomRepository;
+import com.classroombooking.domain.repository.CustomerRepository;
+import com.classroombooking.domain.repository.EquipmentRepository;
 import com.classroombooking.infrastructure.database.ConnectionFactory;
 import com.classroombooking.infrastructure.database.DatabaseInitializer;
-import com.classroombooking.infrastructure.persistence.JdbcBookingAvailabilityRepository;
-import com.classroombooking.infrastructure.persistence.JdbcBookingRepository;
-import com.classroombooking.infrastructure.persistence.JdbcBookingUserRepository;
-import com.classroombooking.infrastructure.persistence.JdbcClassroomRepository;
-import com.classroombooking.infrastructure.persistence.JdbcCustomerRepository;
-import com.classroombooking.infrastructure.persistence.JdbcEquipmentRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingAvailabilityRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingScheduleRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingUserRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaClassroomRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaCustomerRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaEquipmentRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.sql.SQLException;
@@ -24,13 +32,35 @@ import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.DependsOn;
+import org.springframework.context.annotation.Import;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
 
-/** Wires the existing console-era services and JDBC repositories as Spring beans. */
+/** Wires web services to their domain ports; web persistence is provided by Hibernate adapters. */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(WebDatabaseProperties.class)
+@EntityScan("com.classroombooking.infrastructure.persistence.jpa")
+@Import({JpaBookingAvailabilityRepository.class, JpaBookingRepository.class,
+        JpaBookingScheduleRepository.class, JpaBookingUserRepository.class,
+        JpaClassroomRepository.class, JpaCustomerRepository.class, JpaEquipmentRepository.class})
 public class WebBeans {
+
+    /** Schema migrations must complete before Hibernate validates the database schema. */
+    @Bean
+    static BeanFactoryPostProcessor entityManagerFactoryAfterMigrations() {
+        return beanFactory -> {
+            if (beanFactory.containsBeanDefinition("entityManagerFactory")) {
+                BeanDefinition definition = beanFactory.getBeanDefinition("entityManagerFactory");
+                String[] existing = definition.getDependsOn();
+                String[] dependencies = existing == null ? new String[1] : java.util.Arrays.copyOf(existing,
+                        existing.length + 1);
+                dependencies[dependencies.length - 1] = "databaseInitializer";
+                definition.setDependsOn(dependencies);
+            }
+        };
+    }
 
     @Bean
     @ConfigurationProperties("spring.datasource.hikari")
@@ -61,60 +91,24 @@ public class WebBeans {
     }
 
     @Bean
-    @DependsOn("databaseInitializer")
-    JdbcCustomerRepository customerRepository(ConnectionFactory connectionFactory) {
-        return new JdbcCustomerRepository(connectionFactory);
-    }
-
-    @Bean
-    @DependsOn("databaseInitializer")
-    JdbcClassroomRepository classroomRepository(ConnectionFactory connectionFactory) {
-        return new JdbcClassroomRepository(connectionFactory);
-    }
-
-    @Bean
-    @DependsOn("databaseInitializer")
-    JdbcEquipmentRepository equipmentRepository(ConnectionFactory connectionFactory) {
-        return new JdbcEquipmentRepository(connectionFactory);
-    }
-
-    @Bean
-    @DependsOn("databaseInitializer")
-    JdbcBookingRepository bookingRepository(ConnectionFactory connectionFactory) {
-        return new JdbcBookingRepository(connectionFactory);
-    }
-
-    @Bean
-    @DependsOn("databaseInitializer")
-    JdbcBookingUserRepository bookingUserRepository(ConnectionFactory connectionFactory) {
-        return new JdbcBookingUserRepository(connectionFactory);
-    }
-
-    @Bean
-    @DependsOn("databaseInitializer")
-    JdbcBookingAvailabilityRepository bookingAvailabilityRepository(ConnectionFactory connectionFactory) {
-        return new JdbcBookingAvailabilityRepository(connectionFactory);
-    }
-
-    @Bean
-    CustomerService customerService(JdbcCustomerRepository customerRepository) {
+    CustomerService customerService(CustomerRepository customerRepository) {
         return new CustomerService(customerRepository);
     }
 
     @Bean
-    ClassroomService classroomService(JdbcClassroomRepository classroomRepository,
-                                     JdbcEquipmentRepository equipmentRepository) {
+    ClassroomService classroomService(ClassroomRepository classroomRepository,
+                                     EquipmentRepository equipmentRepository) {
         return new ClassroomService(classroomRepository, equipmentRepository);
     }
 
     @Bean
-    RoomRequirementsFactory roomRequirementsFactory(JdbcEquipmentRepository equipmentRepository) {
+    RoomRequirementsFactory roomRequirementsFactory(EquipmentRepository equipmentRepository) {
         return new RoomRequirementsFactory(equipmentRepository);
     }
 
     @Bean
-    RoomSearchService roomSearchService(JdbcClassroomRepository classroomRepository,
-                                        JdbcBookingAvailabilityRepository availabilityRepository) {
+    RoomSearchService roomSearchService(ClassroomRepository classroomRepository,
+                                        BookingAvailabilityRepository availabilityRepository) {
         return new RoomSearchService(classroomRepository, availabilityRepository);
     }
 
@@ -124,16 +118,16 @@ public class WebBeans {
     }
 
     @Bean
-    BookingService bookingService(JdbcBookingRepository bookingRepository,
-                                 JdbcBookingUserRepository bookingUserRepository,
-                                 JdbcClassroomRepository classroomRepository,
-                                 JdbcCustomerRepository customerRepository, Clock bookingClock) {
+    BookingService bookingService(BookingRepository bookingRepository,
+                                 BookingUserRepository bookingUserRepository,
+                                 ClassroomRepository classroomRepository,
+                                 CustomerRepository customerRepository, Clock bookingClock) {
         return new BookingService(bookingRepository, bookingUserRepository,
                 classroomRepository, customerRepository, bookingClock);
     }
 
     @Bean
-    BookingScheduleService bookingScheduleService(JdbcBookingRepository bookingRepository,
+    BookingScheduleService bookingScheduleService(BookingScheduleRepository bookingRepository,
                                                   Clock bookingClock) {
         return new BookingScheduleService(bookingRepository, bookingClock);
     }

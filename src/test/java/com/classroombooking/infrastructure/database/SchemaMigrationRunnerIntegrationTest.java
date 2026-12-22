@@ -198,6 +198,8 @@ class SchemaMigrationRunnerIntegrationTest {
             // Recreate the deployed V2 state: customer numbers exist; accounts do not yet exist.
             try (Connection connection = schemaConnections(schema).openConnection();
                  Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE bookings DROP COLUMN created_by_username");
+                statement.execute("DELETE FROM schema_migrations WHERE version = 4");
                 statement.execute("DROP TABLE staff_accounts");
                 statement.execute("DELETE FROM schema_migrations WHERE version = 3");
             }
