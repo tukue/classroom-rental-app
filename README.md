@@ -169,6 +169,30 @@ Spring binds `JDBC_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `app.database
 
 The web app uses Hibernate/JPA repositories for customers, classrooms and equipment, booking contacts, and bookings. Hibernate validates the mapped schema at startup (`spring.jpa.hibernate.ddl-auto=validate`) and never creates, updates, or drops tables; the versioned SQL migrations remain authoritative and run before Hibernate initializes. The console keeps its JDBC repositories, and staff-account lifecycle operations continue to use JDBC to preserve their advisory-lock transaction. `spring.jpa.open-in-view=false` avoids keeping persistence sessions open across web requests. HikariCP manages a bounded set of database connections. Defaults are 10 maximum connections and 1 minimum idle connection. Override these with `DB_POOL_MAX_SIZE` and `DB_POOL_MIN_IDLE`; connection timeout and maximum lifetime are configurable with `DB_POOL_CONNECTION_TIMEOUT_MS` and `DB_POOL_MAX_LIFETIME_MS`.
 
+### Spring component wiring
+
+`ClassroomBookingWebApplication` is the Spring Boot entry point. Component scanning discovers the REST controllers, security configuration, and supporting web components. `WebBeans` explicitly provides the application-service and persistence beans that depend on the domain repository interfaces:
+
+```text
+HTTP request
+  -> REST controller
+  -> application service
+  -> domain repository interface
+  -> JPA repository adapter
+  -> EntityManager / Hibernate
+  -> PostgreSQL through HikariCP
+```
+
+`WebBeans` binds `WebDatabaseProperties`, creates the Hikari `DataSource` and `ConnectionFactory`, and registers `DatabaseInitializer`. It also constructs `CustomerService`, `ClassroomService`, `RoomSearchService`, `BookingService`, and `BookingScheduleService` with constructor-injected repository interfaces and the booking clock. `@EntityScan` registers the persistence entities, while `@Import` registers the JPA adapters (`JpaCustomerRepository`, `JpaClassroomRepository`, `JpaEquipmentRepository`, `JpaBookingRepository`, `JpaBookingUserRepository`, `JpaBookingAvailabilityRepository`, and `JpaBookingScheduleRepository`). Spring Data JPA auto-configuration supplies the `EntityManagerFactory` and transaction manager used by those adapters.
+
+The `entityManagerFactoryAfterMigrations` bean-factory post-processor adds `databaseInitializer` as a dependency of the `EntityManagerFactory`. Startup therefore runs versioned SQL migrations and optional demo seeding first, then Hibernate checks that the mapped tables and columns match the schema. Hibernate is validation-only; it does not own schema creation or migration. The same initializer is also used by the JDBC-backed console, but the web and console entry points wire different repository adapters.
+
+### Hibernate persistence flow
+
+Controllers validate and translate HTTP payloads, then delegate to application services. Services depend on domain repository interfaces, not on JPA entities or `EntityManager`. The web adapters convert between immutable domain records and JPA entities using `JpaMappings`; reads run in read-only transactions, and writes run in transactions so each persistence operation either commits fully or rolls back. `spring.jpa.open-in-view=false` keeps transaction and persistence-session boundaries in the adapters rather than extending them across response rendering.
+
+Booking writes are coordinated in `JpaBookingRepository.save`: it locks the target classroom row, checks for an overlapping booking, finds or creates the booking contact, and persists the booking in one transaction. The database exclusion constraint remains a final overlap safeguard. `JpaBookingUsers.findOrCreate` additionally takes a transaction-scoped PostgreSQL advisory lock keyed by contact email before looking up or inserting a booking contact. This serializes same-email creates across different classroom transactions; the unique email constraint remains a database-level safeguard. Staff-account lifecycle operations use JDBC rather than these JPA adapters because their advisory-lock transaction is implemented in the JDBC account store.
+
 To use the configured managed Neon database for the web app, run:
 
 ```bash
