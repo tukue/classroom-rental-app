@@ -55,10 +55,12 @@ public class AdminAccountController {
 
     public record CreateAccount(
             @NotBlank @Email @Size(max = 254) String username,
-            @NotBlank @Size(min = 15, max = 72) String password,
+            // AccountStore enforces the BCrypt-compatible 72-byte UTF-8 limit.
+            @NotBlank @Size(min = 15) String password,
             @NotBlank @Pattern(regexp = "STAFF|ADMIN") String role) { }
 
-    public record PasswordChange(@NotBlank @Size(min = 15, max = 72) String password) { }
+    // Keep byte-length validation in AccountStore; Bean Validation's @Size counts characters.
+    public record PasswordChange(@NotBlank @Size(min = 15) String password) { }
     public record EnabledChange(Boolean enabled) {
         public EnabledChange {
             if (enabled == null) throw new IllegalArgumentException("enabled is required.");
