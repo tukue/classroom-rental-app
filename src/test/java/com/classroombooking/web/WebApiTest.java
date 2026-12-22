@@ -14,12 +14,12 @@ import com.classroombooking.domain.model.Equipment;
 import com.classroombooking.domain.model.IndividualCustomer;
 import com.classroombooking.infrastructure.database.ConnectionFactory;
 import com.classroombooking.infrastructure.database.DatabaseInitializer;
-import com.classroombooking.infrastructure.persistence.JdbcBookingAvailabilityRepository;
-import com.classroombooking.infrastructure.persistence.JdbcBookingRepository;
-import com.classroombooking.infrastructure.persistence.JdbcBookingUserRepository;
-import com.classroombooking.infrastructure.persistence.JdbcClassroomRepository;
-import com.classroombooking.infrastructure.persistence.JdbcCustomerRepository;
-import com.classroombooking.infrastructure.persistence.JdbcEquipmentRepository;
+import com.classroombooking.domain.repository.BookingAvailabilityRepository;
+import com.classroombooking.domain.repository.BookingRepository;
+import com.classroombooking.domain.repository.BookingUserRepository;
+import com.classroombooking.domain.repository.ClassroomRepository;
+import com.classroombooking.domain.repository.CustomerRepository;
+import com.classroombooking.domain.repository.EquipmentRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -106,22 +106,22 @@ class WebApiTest {
     private DatabaseInitializer databaseInitializer;
 
     @MockitoBean
-    private JdbcCustomerRepository customerRepository;
+    private CustomerRepository customerRepository;
 
     @MockitoBean
-    private JdbcClassroomRepository classroomRepository;
+    private ClassroomRepository classroomRepository;
 
     @MockitoBean
-    private JdbcEquipmentRepository equipmentRepository;
+    private EquipmentRepository equipmentRepository;
 
     @MockitoBean
-    private JdbcBookingRepository bookingRepository;
+    private BookingRepository bookingRepository;
 
     @MockitoBean
-    private JdbcBookingUserRepository bookingUserRepository;
+    private BookingUserRepository bookingUserRepository;
 
     @MockitoBean
-    private JdbcBookingAvailabilityRepository bookingAvailabilityRepository;
+    private BookingAvailabilityRepository bookingAvailabilityRepository;
 
     @Test
     void servesSinglePageFrontend() throws Exception {
