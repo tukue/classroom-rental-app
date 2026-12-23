@@ -2,6 +2,7 @@ package com.classroombooking.infrastructure.persistence.jpa;
 
 import com.classroombooking.application.classroom.ClassroomInUseException;
 import com.classroombooking.application.classroom.ClassroomNotFoundException;
+import com.classroombooking.application.persistence.ConcurrentUpdateException;
 import com.classroombooking.application.persistence.PersistenceException;
 import com.classroombooking.domain.model.Classroom;
 import com.classroombooking.domain.repository.ClassroomRepository;
@@ -82,6 +83,7 @@ public class JpaClassroomRepository implements ClassroomRepository {
             entityManager.remove(entity);
             entityManager.flush();
         } catch (RuntimeException exception) {
+            if (isOptimisticLockFailure(exception)) throw new ConcurrentUpdateException(exception);
             if (hasSqlState(exception, "23503")) throw new ClassroomInUseException();
             throw new PersistenceException("Unable to delete the classroom.", exception);
         }
@@ -97,6 +99,7 @@ public class JpaClassroomRepository implements ClassroomRepository {
     }
 
     private static RuntimeException translateWriteFailure(RuntimeException exception) {
+        if (isOptimisticLockFailure(exception)) return new ConcurrentUpdateException(exception);
         if (hasSqlState(exception, "23505")) {
             return new IllegalArgumentException("A classroom with that name already exists.", exception);
         }
@@ -105,5 +108,13 @@ public class JpaClassroomRepository implements ClassroomRepository {
         }
         return exception instanceof IllegalArgumentException ? exception
                 : new PersistenceException("Unable to save the classroom.", exception);
+    }
+
+    private static boolean isOptimisticLockFailure(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof jakarta.persistence.OptimisticLockException
+                    || cause instanceof org.springframework.dao.OptimisticLockingFailureException) return true;
+        }
+        return false;
     }
 }

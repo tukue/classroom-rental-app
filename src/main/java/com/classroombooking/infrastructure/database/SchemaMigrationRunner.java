@@ -21,7 +21,9 @@ public final class SchemaMigrationRunner {
             new Migration(1, "Create classroom booking schema", "/db/migrations/V1__initial_schema.sql"),
             new Migration(2, "Assign permanent customer numbers", "/db/migrations/V2__permanent_customer_numbers.sql"),
             new Migration(3, "Add staff accounts", "/db/migrations/V3__staff_accounts.sql"),
-            new Migration(4, "Attribute bookings to staff operators", "/db/migrations/V4__booking_operator.sql"));
+            new Migration(4, "Attribute bookings to staff operators", "/db/migrations/V4__booking_operator.sql"),
+            new Migration(5, "Add optimistic locking to mutable web records",
+                    "/db/migrations/V5__optimistic_locking.sql"));
 
     private final ConnectionFactory connectionFactory;
 

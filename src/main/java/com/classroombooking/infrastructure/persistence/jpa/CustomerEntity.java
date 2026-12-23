@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.util.UUID;
 
 @Entity
@@ -24,6 +25,10 @@ class CustomerEntity {
 
     @Column(name = "customer_number", nullable = false, unique = true, insertable = false, updatable = false)
     Long customerNumber;
+
+    @Version
+    @Column(nullable = false)
+    long version;
 
     protected CustomerEntity() { }
 

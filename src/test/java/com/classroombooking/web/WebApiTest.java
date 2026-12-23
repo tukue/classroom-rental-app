@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.classroombooking.application.persistence.ConcurrentUpdateException;
 import com.classroombooking.application.persistence.PersistenceException;
 import static org.mockito.Mockito.verifyNoInteractions;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -145,6 +146,18 @@ class WebApiTest {
     void servesSinglePageFrontend() throws Exception {
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void reportsConcurrentClassroomEditAsConflict() throws Exception {
+        doThrow(new ConcurrentUpdateException()).when(classroomRepository).update(any());
+
+        mockMvc.perform(put("/api/classrooms/" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Room A\",\"seatingCapacity\":10,\"equipment\":[],\"accessible\":false}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(
+                        "This record changed while you were editing it. Reload the latest data and retry."));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.classroombooking.web.security;
 
+import com.classroombooking.application.persistence.ConcurrentUpdateException;
 import java.util.Objects;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -36,6 +37,7 @@ public class AccountManagementService {
     public void resetPassword(String username, String password) {
         String normalized = AccountStore.normalize(username);
         accounts.resetPassword(normalized, password);
+        flushAccountChanges();
         revokeSessions(normalized);
     }
 
@@ -57,6 +59,7 @@ public class AccountManagementService {
             }
         }
         accounts.setEnabled(normalized, enabled);
+        flushAccountChanges();
         if (!enabled) revokeSessions(normalized);
         return accounts.get(normalized);
     }
@@ -68,6 +71,20 @@ public class AccountManagementService {
             if (username.equals(AccountStore.normalize(principalName))) {
                 for (SessionInformation session : sessions.getAllSessions(principal, false)) session.expireNow();
             }
+        }
+    }
+
+    private void flushAccountChanges() {
+        try {
+            entityManager.flush();
+        } catch (RuntimeException exception) {
+            for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+                if (cause instanceof jakarta.persistence.OptimisticLockException
+                        || cause instanceof org.springframework.dao.OptimisticLockingFailureException) {
+                    throw new ConcurrentUpdateException(exception);
+                }
+            }
+            throw exception;
         }
     }
 }

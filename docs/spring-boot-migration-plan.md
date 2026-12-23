@@ -111,6 +111,7 @@ Status: implemented and verified against isolated PostgreSQL. Hibernate entities
 - [x] Preserve transactional booking writes, overlap handling, and operator attribution while keeping SQL migrations responsible for schema changes.
 - [x] Serialize booking-contact creation by email across transactions and test concurrent requests for different rooms that share a new contact email.
 - [x] Move staff-account persistence, admin bootstrap, and last-enabled-admin checks onto the JPA transaction manager while preserving transaction-scoped advisory locks.
+- [x] Add Hibernate `@Version` to mutable web records and return HTTP 409 for overlapping stale writes.
 - [x] Verify Hibernate mappings and an HQL query against the configured Neon database inside a PostgreSQL server-enforced read-only transaction, without invoking startup migrations or demo seeding.
 
 Verification evidence: the isolated PostgreSQL 17 integration suite and Maven JaCoCo coverage gate passed. Web database integration coverage exercised Hibernate schema validation, account lifecycle operations, booking workflows, and application restart persistence. The opt-in Neon read-only probe was not part of these runs.
