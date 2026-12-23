@@ -1,8 +1,8 @@
 package com.classroombooking.web.security;
 
 import java.util.Objects;
-import javax.sql.DataSource;
-import org.springframework.jdbc.core.JdbcTemplate;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.session.SessionInformation;
 import org.springframework.security.core.session.SessionRegistry;
@@ -16,12 +16,11 @@ public class AccountManagementService {
 
     private final AccountStore accounts;
     private final SessionRegistry sessions;
-    private final JdbcTemplate jdbc;
+    @PersistenceContext private EntityManager entityManager;
 
-    public AccountManagementService(AccountStore accounts, SessionRegistry sessions, DataSource dataSource) {
+    public AccountManagementService(AccountStore accounts, SessionRegistry sessions) {
         this.accounts = accounts;
         this.sessions = sessions;
-        this.jdbc = new JdbcTemplate(dataSource);
     }
 
     public java.util.List<AccountStore.StaffAccount> list() {
@@ -45,12 +44,14 @@ public class AccountManagementService {
         if (!enabled && Objects.equals(normalized, AccountStore.normalize(actor))) {
             throw new IllegalArgumentException("You cannot disable your own account.");
         }
-        jdbc.execute("SELECT pg_advisory_xact_lock(" + ACCOUNT_ADMIN_LOCK + ")");
+        entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(:lockKey)")
+                .setParameter("lockKey", ACCOUNT_ADMIN_LOCK).getSingleResult();
         AccountStore.AccountStatus current = accounts.status(normalized);
         if (!enabled && "ADMIN".equals(current.role()) && current.enabled()) {
-            Integer enabledAdmins = jdbc.queryForObject(
-                    "SELECT count(*) FROM staff_accounts WHERE role = 'ADMIN' AND enabled = TRUE", Integer.class);
-            if (enabledAdmins != null && enabledAdmins <= 1) {
+            Long enabledAdmins = entityManager.createQuery(
+                            "select count(a) from StaffAccountEntity a where a.role = 'ADMIN' and a.enabled = true", Long.class)
+                    .getSingleResult();
+            if (enabledAdmins <= 1) {
                 throw new IllegalArgumentException("The last enabled administrator cannot be disabled.");
             }
         }

@@ -46,7 +46,7 @@ on later requests. Credentials and authentication tokens are not stored in brows
 
 | Component | Responsibility |
 | --- | --- |
-| `AccountStore` | Implements `UserDetailsService`; loads normalized email logins, encoded passwords, roles, and enabled status from PostgreSQL. |
+| `AccountStore` | Implements `UserDetailsService`; loads normalized email logins, encoded passwords, roles, and enabled status from PostgreSQL through Hibernate/JPA. |
 | `AccountConfig` | Supplies the delegating password encoder used to create and verify BCrypt password hashes. |
 | `AdminBootstrap` | Provisions the first administrator only when explicitly configured and the account table is empty. Incomplete settings fail before database access. |
 | `AccountManagementService` | Applies account lifecycle changes, protects the last enabled administrator, and expires sessions after password/status changes. |

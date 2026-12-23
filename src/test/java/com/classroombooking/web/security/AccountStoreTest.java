@@ -1,8 +1,7 @@
 package com.classroombooking.web.security;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import javax.sql.DataSource;
+import com.classroombooking.infrastructure.persistence.jpa.StaffAccountEntity;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -12,25 +11,28 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class AccountStoreTest {
-    private final DataSource dataSource = mock(DataSource.class);
+    private final EntityManager entityManager = mock(EntityManager.class);
     private final PasswordEncoder passwords = PasswordEncoderFactories.createDelegatingPasswordEncoder();
-    private final AccountStore accounts = new AccountStore(dataSource, passwords);
+    private final AccountStore accounts = new AccountStore(passwords);
+
+    AccountStoreTest() {
+        ReflectionTestUtils.setField(accounts, "entityManager", entityManager);
+    }
 
     @Test
-    void storesNormalizedEmailAndEncodedPassword() throws Exception {
-        Connection connection = mock(Connection.class);
-        PreparedStatement statement = mock(PreparedStatement.class);
-        when(dataSource.getConnection()).thenReturn(connection);
-        when(connection.prepareStatement(anyString())).thenReturn(statement);
+    void storesNormalizedEmailAndEncodedPassword() {
         accounts.create(" Alice@Example.test ", "a sufficiently long password", "STAFF");
-        verify(statement).setString(1, "alice@example.test");
-        var hash = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(statement).setString(eq(2), hash.capture());
-        assertNotEquals("a sufficiently long password", hash.getValue());
-        assertTrue(passwords.matches("a sufficiently long password", hash.getValue()));
-        verify(statement).setString(3, "STAFF");
+        var saved = org.mockito.ArgumentCaptor.forClass(StaffAccountEntity.class);
+        verify(entityManager).persist(saved.capture());
+        assertEquals("alice@example.test", saved.getValue().username);
+        assertEquals("STAFF", saved.getValue().role);
+        assertTrue(saved.getValue().enabled);
+        assertNotEquals("a sufficiently long password", saved.getValue().passwordHash);
+        assertTrue(passwords.matches("a sufficiently long password", saved.getValue().passwordHash));
+        verify(entityManager).flush();
     }
 
     @ParameterizedTest
@@ -39,7 +41,7 @@ class AccountStoreTest {
     void rejectsUnsafePasswordBeforeDatabaseAccess(String password) {
         assertThrows(IllegalArgumentException.class,
                 () -> accounts.create("alice@example.test", password, "STAFF"));
-        verifyNoInteractions(dataSource);
+        verifyNoInteractions(entityManager);
     }
 
     @ParameterizedTest
@@ -48,14 +50,14 @@ class AccountStoreTest {
     void rejectsInvalidEmailBeforeDatabaseAccess(String email) {
         assertThrows(IllegalArgumentException.class,
                 () -> accounts.create(email, "a sufficiently long password", "ADMIN"));
-        verifyNoInteractions(dataSource);
+        verifyNoInteractions(entityManager);
     }
 
     @Test
     void rejectsUnknownRole() {
         assertThrows(IllegalArgumentException.class,
                 () -> accounts.create("alice@example.test", "a sufficiently long password", "OWNER"));
-        verifyNoInteractions(dataSource);
+        verifyNoInteractions(entityManager);
     }
 
     @ParameterizedTest
@@ -66,16 +68,16 @@ class AccountStoreTest {
     }, delimiter = '|')
     void bootstrapRejectsIncompleteSettingsBeforeDatabaseAccess(String email, String password) {
         var error = assertThrows(IllegalArgumentException.class,
-                () -> new AdminBootstrap(accounts, dataSource, email, password).run(null));
+                () -> new AdminBootstrap(accounts, email, password).run(null));
         assertEquals("Set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD, or neither.",
                 error.getMessage());
-        verifyNoInteractions(dataSource);
+        verifyNoInteractions(entityManager);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
     void bootstrapDoesNothingWithoutExplicitCredentials(String email) {
-        assertDoesNotThrow(() -> new AdminBootstrap(accounts, dataSource, email, "").run(null));
-        verifyNoInteractions(dataSource);
+        assertDoesNotThrow(() -> new AdminBootstrap(accounts, email, "").run(null));
+        verifyNoInteractions(entityManager);
     }
 }
