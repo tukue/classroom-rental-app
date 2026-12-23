@@ -1,0 +1,8 @@
+ALTER TABLE classrooms
+    ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+
+ALTER TABLE customers
+    ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+
+ALTER TABLE staff_accounts
+    ADD COLUMN version BIGINT NOT NULL DEFAULT 0;

@@ -94,6 +94,10 @@ class BookingAttributionIntegrationTest {
         Booking historical = booking(null);
         try (Connection connection = connections.openConnection(); Statement sql = connection.createStatement()) {
             sql.execute("ALTER TABLE bookings DROP COLUMN created_by_username");
+            sql.execute("DELETE FROM schema_migrations WHERE version = 5");
+            sql.execute("ALTER TABLE classrooms DROP COLUMN version");
+            sql.execute("ALTER TABLE customers DROP COLUMN version");
+            sql.execute("ALTER TABLE staff_accounts DROP COLUMN version");
             sql.execute("DELETE FROM schema_migrations WHERE version = 4");
         }
         new JdbcBookingUserRepository(connections).save(contact);

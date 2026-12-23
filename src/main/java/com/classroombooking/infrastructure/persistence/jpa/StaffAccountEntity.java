@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
 
 @Entity
@@ -24,6 +25,10 @@ public class StaffAccountEntity {
 
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime createdAt;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     public StaffAccountEntity(String username, String passwordHash, String role, boolean enabled) {
         this.username = username;

@@ -5,6 +5,7 @@ import com.classroombooking.application.classroom.ClassroomNotFoundException;
 import com.classroombooking.application.classroom.ClassroomInUseException;
 import com.classroombooking.application.equipment.EquipmentNotRegisteredException;
 import com.classroombooking.application.persistence.PersistenceException;
+import com.classroombooking.application.persistence.ConcurrentUpdateException;
 import com.classroombooking.web.dto.Dtos.ErrorResponse;
 import com.classroombooking.web.security.AccountAlreadyExistsException;
 import com.classroombooking.web.security.AccountNotFoundException;
@@ -66,6 +67,12 @@ public class ApiExceptionAdvice {
     @ExceptionHandler(BookingDuplicateException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse conflict(BookingDuplicateException exception) {
+        return new ErrorResponse(exception.getMessage());
+    }
+
+    @ExceptionHandler(ConcurrentUpdateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse concurrentUpdate(ConcurrentUpdateException exception) {
         return new ErrorResponse(exception.getMessage());
     }
 

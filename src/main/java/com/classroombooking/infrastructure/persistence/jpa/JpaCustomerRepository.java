@@ -1,5 +1,6 @@
 package com.classroombooking.infrastructure.persistence.jpa;
 
+import com.classroombooking.application.persistence.ConcurrentUpdateException;
 import com.classroombooking.application.persistence.PersistenceException;
 import com.classroombooking.domain.model.Customer;
 import com.classroombooking.domain.repository.CustomerRepository;
@@ -57,6 +58,7 @@ public class JpaCustomerRepository implements CustomerRepository {
         try {
             entityManager.flush();
         } catch (RuntimeException exception) {
+            if (isOptimisticLockFailure(exception)) throw new ConcurrentUpdateException(exception);
             if (hasSqlState(exception, "23505")) {
                 throw new IllegalArgumentException("An account with that email already exists.", exception);
             }
@@ -73,6 +75,7 @@ public class JpaCustomerRepository implements CustomerRepository {
             entityManager.remove(entity);
             entityManager.flush();
         } catch (RuntimeException exception) {
+            if (isOptimisticLockFailure(exception)) throw new ConcurrentUpdateException(exception);
             throw new PersistenceException("Customer could not be deleted. Please try again.", exception);
         }
     }
@@ -82,6 +85,14 @@ public class JpaCustomerRepository implements CustomerRepository {
             if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
                     && violation.getSQLException() != null
                     && sqlState.equals(violation.getSQLException().getSQLState())) return true;
+        }
+        return false;
+    }
+
+    private static boolean isOptimisticLockFailure(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof jakarta.persistence.OptimisticLockException
+                    || cause instanceof org.springframework.dao.OptimisticLockingFailureException) return true;
         }
         return false;
     }

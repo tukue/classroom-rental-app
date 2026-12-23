@@ -167,6 +167,9 @@ class SchemaMigrationRunnerIntegrationTest {
             try (Connection connection = schemaConnections(schema).openConnection();
                  Statement statement = connection.createStatement()) {
                 statement.execute("ALTER TABLE bookings DROP COLUMN created_by_username");
+                statement.execute("DELETE FROM schema_migrations WHERE version = 5");
+                statement.execute("ALTER TABLE classrooms DROP COLUMN version");
+                statement.execute("ALTER TABLE customers DROP COLUMN version");
                 statement.execute("DELETE FROM schema_migrations WHERE version = 4");
                 statement.execute("DROP TABLE staff_accounts");
                 statement.execute("DELETE FROM schema_migrations WHERE version = 3");

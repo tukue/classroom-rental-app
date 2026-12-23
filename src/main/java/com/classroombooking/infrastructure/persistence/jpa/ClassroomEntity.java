@@ -7,6 +7,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +27,10 @@ class ClassroomEntity {
 
     @Column(nullable = false)
     boolean accessible;
+
+    @Version
+    @Column(nullable = false)
+    long version;
 
     @ManyToMany
     @JoinTable(name = "classroom_equipment",
