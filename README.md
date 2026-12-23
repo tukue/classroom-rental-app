@@ -193,6 +193,8 @@ Controllers validate and translate HTTP payloads, then delegate to application s
 
 Booking writes are coordinated in `JpaBookingRepository.save`: it locks the target classroom row, checks for an overlapping booking, finds or creates the booking contact, and persists the booking in one transaction. The database exclusion constraint remains a final overlap safeguard. `JpaBookingUsers.findOrCreate` additionally takes a transaction-scoped PostgreSQL advisory lock keyed by contact email before looking up or inserting a booking contact. This serializes same-email creates across different classroom transactions; the unique email constraint remains a database-level safeguard. Staff-account lifecycle operations use the mapped `StaffAccountEntity` and the same JPA transaction manager. Admin bootstrap and last-enabled-admin checks retain transaction-scoped PostgreSQL advisory locks.
 
+Staff-account entity fields are encapsulated, and account responses never include password hashes. Password resets update the credential and revoke the target account's active sessions within the account-management transaction. First-admin bootstrap treats blank credentials as unset and only provisions an administrator when both values are present and the account table is empty.
+
 To use the configured managed Neon database for the web app, run:
 
 ```bash

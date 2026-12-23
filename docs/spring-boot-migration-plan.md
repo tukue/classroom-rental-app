@@ -113,7 +113,7 @@ Status: implemented and verified against isolated PostgreSQL. Hibernate entities
 - [x] Move staff-account persistence, admin bootstrap, and last-enabled-admin checks onto the JPA transaction manager while preserving transaction-scoped advisory locks.
 - [x] Verify Hibernate mappings and an HQL query against the configured Neon database inside a PostgreSQL server-enforced read-only transaction, without invoking startup migrations or demo seeding.
 
-Verification evidence: the isolated PostgreSQL 17 integration suite passed with 337 tests run, zero failures, and two unrelated opt-in connection probes skipped. All six `WebDatabaseIntegrationTest` cases passed, exercising Hibernate schema validation, account lifecycle operations, booking workflows, and application restart persistence. A separate Maven `verify` run passed the JaCoCo coverage gate. The opt-in Neon read-only probe was not part of these runs.
+Verification evidence: the isolated PostgreSQL 17 integration suite and Maven JaCoCo coverage gate passed. Web database integration coverage exercised Hibernate schema validation, account lifecycle operations, booking workflows, and application restart persistence. The opt-in Neon read-only probe was not part of these runs.
 
 ## Future feature — Add equipment through the web UI
 
