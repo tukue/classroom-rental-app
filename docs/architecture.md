@@ -1,6 +1,6 @@
 # Classroom Rental App Architecture
 
-The application is a Java program with two presentation front ends over one shared core: the original console MVC and a Spring Boot web layer (REST controllers plus a static single-page frontend). The core uses a small DDD-inspired domain model. Application services coordinate use cases, repository interfaces abstract persistence, JDBC repository classes execute SQL, and a relational database stores customers, booking users, classrooms, equipment, and bookings.
+The application is a Java program with two presentation front ends over one shared core: the original console MVC and a Spring Boot web layer (REST controllers plus a static single-page frontend). The core uses a small DDD-inspired domain model. Application services coordinate use cases and repository interfaces abstract persistence. The console uses JDBC adapters; the web runtime uses Hibernate/JPA adapters. PostgreSQL stores customers, booking users, classrooms, equipment, bookings, and staff accounts.
 
 ## Runtime architecture
 
@@ -13,7 +13,7 @@ flowchart TB
         subgraph WebPresentation[Web presentation - Spring Boot]
             WebApp[ClassroomBookingWebApplication<br/>embedded Tomcat]
             WebControllers[REST controllers<br/>customers classrooms search bookings schedule]
-            Advice[ApiExceptionAdvice<br/>400 validation 409 conflict]
+            Advice[ApiExceptionAdvice<br/>400 validation 404 not found 409 conflict]
             Beans[WebBeans<br/>service and repository wiring]
         end
 
@@ -42,14 +42,27 @@ flowchart TB
             BookingRepo[BookingRepository]
             ScheduleRepo[BookingScheduleRepository]
             AvailabilityRepo[BookingAvailabilityRepository]
+            BookingUserRepo[BookingUserRepository]
         end
 
         subgraph JdbcLayer[JDBC implementations]
             JdbcCustomer[JdbcCustomerRepository]
             JdbcClassroom[JdbcClassroomRepository]
             JdbcBooking[JdbcBookingRepository]
+            JdbcBookingUser[JdbcBookingUserRepository]
             JdbcAvailability[JdbcBookingAvailabilityRepository]
             DatabaseManager[DatabaseManager factory<br/>one instance per runtime]
+        end
+
+        subgraph JpaLayer[Hibernate JPA implementations]
+            JpaCustomer[JpaCustomerRepository]
+            JpaClassroom[JpaClassroomRepository]
+            JpaBooking[JpaBookingRepository]
+            JpaAvailability[JpaBookingAvailabilityRepository]
+            JpaSchedule[JpaBookingScheduleRepository]
+            JpaBookingUser[JpaBookingUserRepository]
+            StaffAccounts[AccountStore and StaffAccountEntity]
+            Hibernate[Hibernate EntityManagerFactory<br/>HikariCP]
         end
     end
 
@@ -104,10 +117,27 @@ flowchart TB
     BookingRepo -. implemented by .-> JdbcBooking
     ScheduleRepo -. implemented by .-> JdbcBooking
     AvailabilityRepo -. implemented by .-> JdbcAvailability
+    BookingUserRepo -. implemented by .-> JdbcBookingUser
+    CustomerRepo -. web adapter .-> JpaCustomer
+    ClassroomRepo -. web adapter .-> JpaClassroom
+    BookingRepo -. web adapter .-> JpaBooking
+    ScheduleRepo -. web adapter .-> JpaSchedule
+    AvailabilityRepo -. web adapter .-> JpaAvailability
+    BookingUserRepo -. web adapter .-> JpaBookingUser
     JdbcCustomer --> DatabaseManager
     JdbcClassroom --> DatabaseManager
     JdbcBooking --> DatabaseManager
+    JdbcBookingUser --> DatabaseManager
     JdbcAvailability --> DatabaseManager
+    JpaCustomer --> Hibernate
+    JpaClassroom --> Hibernate
+    JpaBooking --> Hibernate
+    JpaAvailability --> Hibernate
+    JpaSchedule --> Hibernate
+    JpaBookingUser --> Hibernate
+    StaffAccounts --> Hibernate
+    Hibernate --> DB
+    Hibernate -. JDBC_URL override .-> Neon
     DatabaseManager --> DB
     DatabaseManager -. JDBC_URL override .-> Neon
 ```
@@ -117,10 +147,10 @@ flowchart TB
 - **Entry point — `ClassroomBookingWebApplication`:** Spring Boot application with embedded Tomcat on port `8080` (`SERVER_PORT` override). The console entry point `Main` is unchanged; `spring-boot-maven-plugin` uses `<classifier>web</classifier>` so the console jar still runs `Main`.
 - **Wiring — `WebBeans`:** declares the Hikari datasource, Hibernate-backed repository adapters, services, `RoomRequirementsFactory`, and the `ConnectionFactory` used by versioned SQL migrations. Migrations initialize the schema before Hibernate validates it and before the web server accepts requests.
 - **Controllers — `com.classroombooking.web.controller`:** thin REST adapters over the same application services the console uses. They translate JSON/query parameters into service calls and map domain records to response maps. No SQL or domain rules live here.
-- **Errors — `ApiExceptionAdvice`:** `IllegalArgumentException` and `EquipmentNotRegisteredException` → `400`, `BookingDuplicateException` → `409`, all as `{"error": "..."}`.
+- **Errors — `ApiExceptionAdvice`:** invalid input → `400`, missing resources → `404`, booking and concurrent-update conflicts → `409`, all as `{"error": "..."}`.
 - **Frontend — `static/index.html`:** dependency-free single-page UI (Customers, Classrooms, Search & Book, Schedule) calling the REST API with `fetch`.
 
-Both front ends share `CustomerService`, `ClassroomService`, `RoomSearchService`, `BookingService`, and `BookingScheduleService`, but wire different repository adapters: the console uses JDBC and the web app uses Hibernate/JPA. Web staff-account persistence also uses Hibernate/JPA; PostgreSQL advisory locks remain transaction-scoped for bootstrap and last-admin protection.
+Both front ends share `CustomerService`, `ClassroomService`, `RoomSearchService`, `BookingService`, and `BookingScheduleService`, but wire different repository adapters: the console uses JDBC and the web app uses Hibernate/JPA. Web staff-account persistence also uses Hibernate/JPA; PostgreSQL advisory locks remain transaction-scoped for bootstrap and last-admin protection. Mutable web customer, classroom, and staff-account entities use `@Version`; see the [optimistic locking feature design](optimistic-locking.md).
 
 ### MVC responsibilities
 

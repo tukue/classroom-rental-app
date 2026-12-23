@@ -116,6 +116,8 @@ Status: implemented and verified against isolated PostgreSQL. Hibernate entities
 
 Verification evidence: the isolated PostgreSQL 17 integration suite and Maven JaCoCo coverage gate passed. Web database integration coverage exercised Hibernate schema validation, account lifecycle operations, booking workflows, and application restart persistence. The opt-in Neon read-only probe was not part of these runs.
 
+See [web optimistic locking](optimistic-locking.md) for the version-column migration, conflict handling, transaction behavior, and PostgreSQL concurrency verification.
+
 ## Future feature — Add equipment through the web UI
 
 Status: planned; outside the completed phase 3 scope.
