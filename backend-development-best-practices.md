@@ -1,4 +1,4 @@
-# Backend Engineering Best Practices
+# Backend Development Best Practices
 
 Use this guide for backend changes to the Spring Boot web application. Preserve the existing console application, domain model, SQL migration process, and externally visible API contracts unless a feature explicitly requires a change.
 
@@ -21,7 +21,14 @@ Create a separate feature branch for each feature, based on the latest `main` br
    git switch -c feature/<short-feature-name>
    ```
 
-4. Keep the branch focused on one feature. Before opening the PR, confirm the branch is based on current `origin/main`, the working tree is understood, and the PR base is `main`.
+4. Keep the branch focused on one feature. Immediately before opening a PR, rebase it onto the latest `origin/main`:
+
+   ```bash
+   git fetch origin
+   git rebase origin/main
+   ```
+
+   Resolve conflicts in favor of the intended feature behavior, run the required checks again, and confirm the PR base is `main`. If rebasing an already-pushed branch rewrites published commits, do not force-push a shared branch; create a fresh branch from `origin/main`, replay only the feature's commits, and push that branch instead.
 
 ## Documenting substantial features
 
