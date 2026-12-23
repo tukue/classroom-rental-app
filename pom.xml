@@ -13,7 +13,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
-        <postgresql.version>42.7.7</postgresql.version>
+        <postgresql.version>42.7.12</postgresql.version>
         <junit.version>5.12.2</junit.version>
         <jacoco.version>0.8.14</jacoco.version>
         <spring-boot.version>3.5.7</spring-boot.version>
