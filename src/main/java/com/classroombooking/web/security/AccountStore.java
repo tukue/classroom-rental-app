@@ -7,7 +7,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -34,8 +33,7 @@ public class AccountStore implements UserDetailsService {
     public UserDetails loadUserByUsername(String username) {
         StaffAccountEntity account = entityManager.find(StaffAccountEntity.class, normalize(username));
         if (account == null) throw new UsernameNotFoundException("Invalid credentials.");
-        return User.withUsername(account.username).password(account.passwordHash)
-                .roles(account.role).disabled(!account.enabled).build();
+        return account.userDetails();
     }
 
     @org.springframework.transaction.annotation.Transactional
@@ -75,18 +73,18 @@ public class AccountStore implements UserDetailsService {
     public void resetPassword(String username, String password) {
         validatePassword(password);
         StaffAccountEntity account = requireAccount(username);
-        account.passwordHash = passwords.encode(password);
+        account.replacePasswordHash(passwords.encode(password));
     }
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public AccountStatus status(String username) {
         StaffAccountEntity account = requireAccount(username);
-        return new AccountStatus(account.role, account.enabled);
+        return new AccountStatus(account.role(), account.enabled());
     }
 
     @org.springframework.transaction.annotation.Transactional
     public void setEnabled(String username, boolean enabled) {
-        requireAccount(username).enabled = enabled;
+        requireAccount(username).setEnabled(enabled);
     }
 
     private StaffAccountEntity requireAccount(String username) {
@@ -96,7 +94,7 @@ public class AccountStore implements UserDetailsService {
     }
 
     private static StaffAccount staffAccount(StaffAccountEntity account) {
-        return new StaffAccount(account.username, account.role, account.enabled, account.createdAt);
+        return new StaffAccount(account.username(), account.role(), account.enabled(), account.createdAt());
     }
 
     private static boolean isUniqueViolation(Throwable exception) {

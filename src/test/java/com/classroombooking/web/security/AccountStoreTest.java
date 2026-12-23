@@ -27,11 +27,11 @@ class AccountStoreTest {
         accounts.create(" Alice@Example.test ", "a sufficiently long password", "STAFF");
         var saved = org.mockito.ArgumentCaptor.forClass(StaffAccountEntity.class);
         verify(entityManager).persist(saved.capture());
-        assertEquals("alice@example.test", saved.getValue().username);
-        assertEquals("STAFF", saved.getValue().role);
-        assertTrue(saved.getValue().enabled);
-        assertNotEquals("a sufficiently long password", saved.getValue().passwordHash);
-        assertTrue(passwords.matches("a sufficiently long password", saved.getValue().passwordHash));
+        assertEquals("alice@example.test", saved.getValue().username());
+        assertEquals("STAFF", saved.getValue().role());
+        assertTrue(saved.getValue().enabled());
+        assertTrue(saved.getValue().userDetails().getPassword().startsWith("{bcrypt}"));
+        assertTrue(passwords.matches("a sufficiently long password", saved.getValue().userDetails().getPassword()));
         verify(entityManager).flush();
     }
 
@@ -63,6 +63,7 @@ class AccountStoreTest {
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(value = {
             "admin@example.test|''",
+            "admin@example.test|'   '",
             "''|a sufficiently long password",
             "'   '|a sufficiently long password"
     }, delimiter = '|')
@@ -77,7 +78,7 @@ class AccountStoreTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
     void bootstrapDoesNothingWithoutExplicitCredentials(String email) {
-        assertDoesNotThrow(() -> new AdminBootstrap(accounts, email, "").run(null));
+        assertDoesNotThrow(() -> new AdminBootstrap(accounts, email, "   ").run(null));
         verifyNoInteractions(entityManager);
     }
 }

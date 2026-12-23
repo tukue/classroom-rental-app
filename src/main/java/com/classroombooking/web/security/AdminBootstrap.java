@@ -28,8 +28,8 @@ public class AdminBootstrap implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments arguments) {
         // Bootstrap is optional only when both settings are absent; partial setup is an error.
-        if (username.isBlank() && password.isEmpty()) return;
-        if (username.isBlank() || password.isEmpty()) {
+        if (username.isBlank() && password.isBlank()) return;
+        if (username.isBlank() || password.isBlank()) {
             throw new IllegalArgumentException(
                     "Set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD, or neither.");
         }

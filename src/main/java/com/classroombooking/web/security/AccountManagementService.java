@@ -32,6 +32,7 @@ public class AccountManagementService {
         return accounts.get(username);
     }
 
+    @Transactional
     public void resetPassword(String username, String password) {
         String normalized = AccountStore.normalize(username);
         accounts.resetPassword(normalized, password);

@@ -11,19 +11,19 @@ import java.time.OffsetDateTime;
 public class StaffAccountEntity {
     @Id
     @Column(name = "username", length = 254, nullable = false)
-    public String username;
+    private String username;
 
     @Column(name = "password_hash", length = 255, nullable = false)
-    public String passwordHash;
+    private String passwordHash;
 
     @Column(name = "role", length = 10, nullable = false)
-    public String role;
+    private String role;
 
     @Column(name = "enabled", nullable = false)
-    public boolean enabled;
+    private boolean enabled;
 
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
-    public OffsetDateTime createdAt;
+    private OffsetDateTime createdAt;
 
     public StaffAccountEntity(String username, String passwordHash, String role, boolean enabled) {
         this.username = username;
@@ -33,4 +33,22 @@ public class StaffAccountEntity {
     }
 
     protected StaffAccountEntity() { }
+
+    public String username() { return username; }
+    public String role() { return role; }
+    public boolean enabled() { return enabled; }
+    public OffsetDateTime createdAt() { return createdAt; }
+
+    public org.springframework.security.core.userdetails.UserDetails userDetails() {
+        return org.springframework.security.core.userdetails.User.withUsername(username).password(passwordHash)
+                .roles(role).disabled(!enabled).build();
+    }
+
+    public void replacePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
 }
