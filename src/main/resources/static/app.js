@@ -615,10 +615,10 @@ async function resetAccountPassword() {
     await api('/api/admin/accounts/' + encodeURIComponent(accountBeingReset) + '/password', {
       method:'PUT', body:JSON.stringify({password:$('account-reset-password').value})
     });
-    show('account-reset-msg', 'Password updated. The account’s active sessions were revoked.', true);
     form.reset();
     accountBeingReset = null;
     await loadStaffAccounts();
+    show('account-reset-msg', 'Password updated. The account’s active sessions were revoked.', true);
   } catch (error) { show('account-reset-msg', error.message, false); }
   finally { submit.disabled = false; }
 }
@@ -631,9 +631,9 @@ async function toggleAccountEnabled(index) {
     await api('/api/admin/accounts/' + encodeURIComponent(account.username) + '/enabled', {
       method:'PATCH', body:JSON.stringify({enabled:!account.enabled})
     });
+    await loadStaffAccounts();
     show('account-list-msg', account.enabled
       ? 'Account disabled and active sessions revoked.' : 'Account enabled.', true);
-    await loadStaffAccounts();
   } catch (error) { show('account-list-msg', error.message, false); }
 }
 

@@ -40,6 +40,9 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.classroombooking.web.security.AccountStore;
+import com.classroombooking.web.security.AccountManagementService;
+import com.classroombooking.web.security.AdminBootstrap;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -107,6 +110,15 @@ class WebApiTest {
 
     @MockitoBean
     private DatabaseInitializer databaseInitializer;
+
+    @MockitoBean
+    private AccountStore accountStore;
+
+    @MockitoBean
+    private AccountManagementService accountManagementService;
+
+    @MockitoBean
+    private AdminBootstrap adminBootstrap;
 
     @MockitoBean
     private CustomerRepository customerRepository;

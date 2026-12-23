@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Checks real endpoint mappings through the production authorization and CSRF filters. */
 @WebMvcTest({CustomerController.class, ClassroomController.class, RoomSearchController.class,
-        BookingController.class, BookingScheduleController.class, SessionController.class})
+        BookingController.class, BookingScheduleController.class, SessionController.class, AdminAccountController.class})
 @Import({WebSecurityConfig.class, AccountConfig.class})
 class EndpointAuthorizationTest {
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -61,6 +61,7 @@ class EndpointAuthorizationTest {
     @MockitoBean BookingService bookings;
     @MockitoBean BookingScheduleService schedules;
     @MockitoBean UserDetailsService accounts;
+    @MockitoBean AccountManagementService accountManagement;
 
     record Endpoint(String method, String path, String body, boolean adminOnly, int status) {
         MockHttpServletRequestBuilder request() {
@@ -73,6 +74,13 @@ class EndpointAuthorizationTest {
     static List<Endpoint> endpoints() {
         return List.of(
                 new Endpoint("GET", "/api/auth/me", "", false, 200),
+                new Endpoint("GET", "/api/admin/accounts", "", true, 200),
+                new Endpoint("POST", "/api/admin/accounts",
+                        "{\"username\":\"staff@example.test\",\"password\":\"a sufficiently long password\",\"role\":\"STAFF\"}", true, 201),
+                new Endpoint("PUT", "/api/admin/accounts/staff@example.test/password",
+                        "{\"password\":\"a replacement password\"}", true, 204),
+                new Endpoint("PATCH", "/api/admin/accounts/staff@example.test/enabled",
+                        "{\"enabled\":false}", true, 200),
                 new Endpoint("GET", "/api/customers", "", false, 200),
                 new Endpoint("POST", "/api/customers", CUSTOMER, false, 201),
                 new Endpoint("PUT", "/api/customers/" + ID, CUSTOMER, true, 200),
@@ -100,6 +108,11 @@ class EndpointAuthorizationTest {
     @BeforeEach
     void responses() {
         Classroom room = new Classroom(ID, "Room A", 10, Set.of(), false);
+        AccountStore.StaffAccount staffAccount = new AccountStore.StaffAccount(
+                "staff@example.test", "STAFF", true, OffsetDateTime.parse("2026-12-01T00:00:00Z"));
+        when(accountManagement.list()).thenReturn(List.of(staffAccount));
+        when(accountManagement.create(anyString(), anyString(), anyString())).thenReturn(staffAccount);
+        when(accountManagement.setEnabled(anyString(), anyBoolean(), anyString())).thenReturn(staffAccount);
         when(customers.registerIndividual(anyString(), anyString()))
                 .thenReturn(new IndividualCustomer(ID, "Alice", "alice@example.test", 1));
         when(customers.update(eq(ID), anyString(), anyString(), anyString()))
@@ -136,7 +149,7 @@ class EndpointAuthorizationTest {
 
     @ParameterizedTest
     @MethodSource("adminEndpoints")
-    void staffCannotChangeClassrooms(Endpoint endpoint) throws Exception {
+    void staffCannotUseAdminOnlyEndpoints(Endpoint endpoint) throws Exception {
         mvc.perform(endpoint.request().with(user("staff@example.test").roles("STAFF")))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("Access denied."));
         noBusinessCalls();
@@ -199,6 +212,6 @@ class EndpointAuthorizationTest {
     }
 
     private void noBusinessCalls() {
-        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules);
+        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules, accountManagement);
     }
 }

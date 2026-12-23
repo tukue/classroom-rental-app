@@ -115,23 +115,23 @@ flowchart TB
 ### Web layer (Spring Boot)
 
 - **Entry point — `ClassroomBookingWebApplication`:** Spring Boot application with embedded Tomcat on port `8080` (`SERVER_PORT` override). The console entry point `Main` is unchanged; `spring-boot-maven-plugin` uses `<classifier>web</classifier>` so the console jar still runs `Main`.
-- **Wiring — `WebBeans`:** declares the Hikari datasource, existing JDBC repositories and services, `RoomRequirementsFactory`, and the `ConnectionFactory` adapter as Spring beans. The custom JDBC migration runner initializes the schema before repositories are created and before the web server accepts requests.
+- **Wiring — `WebBeans`:** declares the Hikari datasource, Hibernate-backed repository adapters, services, `RoomRequirementsFactory`, and the `ConnectionFactory` used by versioned SQL migrations. Migrations initialize the schema before Hibernate validates it and before the web server accepts requests.
 - **Controllers — `com.classroombooking.web.controller`:** thin REST adapters over the same application services the console uses. They translate JSON/query parameters into service calls and map domain records to response maps. No SQL or domain rules live here.
 - **Errors — `ApiExceptionAdvice`:** `IllegalArgumentException` and `EquipmentNotRegisteredException` → `400`, `BookingDuplicateException` → `409`, all as `{"error": "..."}`.
 - **Frontend — `static/index.html`:** dependency-free single-page UI (Customers, Classrooms, Search & Book, Schedule) calling the REST API with `fetch`.
 
-The web layer adds no new persistence paths: both front ends share `CustomerService`, `ClassroomService`, `RoomSearchService`, `BookingService`, `BookingScheduleService`, and the JDBC repositories.
+Both front ends share `CustomerService`, `ClassroomService`, `RoomSearchService`, `BookingService`, and `BookingScheduleService`, but wire different repository adapters: the console uses JDBC and the web app uses Hibernate/JPA. Web staff-account persistence also uses Hibernate/JPA; PostgreSQL advisory locks remain transaction-scoped for bootstrap and last-admin protection.
 
 ### MVC responsibilities
 
 - **View — `ConsoleView`:** displays the menu, prompts for input, formats search results and bookings, and reports validation errors. It contains no booking or SQL rules.
 - **Controllers — customer, classroom, booking, and schedule controllers:** translate console input into service calls, select the relevant use case, and pass results/errors back to the view. Controllers do not contain SQL or domain rules.
-- **Model — domain objects and application services:** stores customer/classroom/booking state and enforces booking/search rules. Services coordinate repository calls; JDBC repositories implement persistence.
+- **Model — domain objects and application services:** stores customer/classroom/booking state and enforces booking/search rules. Services coordinate repository calls; JDBC and Hibernate adapters implement persistence for their respective entry points.
 
 ### Design principles
 
 - **DDD (lightweight):** keep the problem model focused on `Customer`, `Classroom`, `Booking`, `RoomRequirements`, and `Equipment`. Treat `Booking`, `Customer`, and `Classroom` as aggregate roots, and have services coordinate invariants that require checking existing bookings. Keep repository interfaces near the model boundary; JDBC details stay in infrastructure.
-- **SOLID:** **Single responsibility** keeps console controllers, application services, domain objects, and JDBC repositories focused. **Open/closed** keeps customer-specific behavior behind the `Customer` abstraction instead of spreading type checks across services. **Liskov substitution** requires both customer subtypes to work wherever a `Customer` is expected. **Interface segregation** keeps customer, classroom, and booking persistence contracts separate. **Dependency inversion** makes services depend on repository interfaces, with JDBC implementations supplied at startup.
+- **SOLID:** **Single responsibility** keeps console controllers, application services, domain objects, and persistence adapters focused. **Open/closed** keeps customer-specific behavior behind the `Customer` abstraction instead of spreading type checks across services. **Liskov substitution** requires both customer subtypes to work wherever a `Customer` is expected. **Interface segregation** keeps customer, classroom, and booking persistence contracts separate. **Dependency inversion** makes services depend on repository interfaces, with entry-point-specific adapters supplied at startup.
 - **KISS:** keep two thin presentation layers (console MVC and REST controllers) over one small set of domain/services/repositories, and only the tables required by the supplied scope. Both front ends call the same services. Avoid adding authentication, recurring bookings, cancellation workflows, or other unrequested features.
 - **Singleton:** use one `DatabaseManager` instance as the JDBC connection factory/configuration holder. It creates a fresh `Connection` per unit of work; never share a live JDBC `Connection` as a singleton. Obtain it once during application startup and pass it into JDBC repositories. The console obtains its factory through `getInstance()`. The web runtime creates one Spring-managed factory from the imported managed JDBC settings; all its repositories share that bean.
 

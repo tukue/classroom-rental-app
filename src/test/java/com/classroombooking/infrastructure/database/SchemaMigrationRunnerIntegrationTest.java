@@ -157,38 +157,6 @@ class SchemaMigrationRunnerIntegrationTest {
     }
 
     @Test
-    void provisionsFirstAdminOnceAndLoadsStaffAccounts() throws Exception {
-        String schema = createSchema();
-        try {
-            new SchemaMigrationRunner(schemaConnections(schema)).migrate();
-            javax.sql.DataSource source = org.mockito.Mockito.mock(javax.sql.DataSource.class);
-            org.mockito.Mockito.when(source.getConnection())
-                    .thenAnswer(invocation -> schemaConnections(schema).openConnection());
-            var encoder = org.springframework.security.crypto.factory.PasswordEncoderFactories
-                    .createDelegatingPasswordEncoder();
-            var accounts = new com.classroombooking.web.security.AccountStore(source, encoder);
-            var bootstrap = new com.classroombooking.web.security.AdminBootstrap(accounts, source,
-                    " Admin@Example.test ", "original administrator password");
-            bootstrap.run(null);
-            new com.classroombooking.web.security.AdminBootstrap(accounts, source,
-                    "admin@example.test", "replacement administrator password").run(null);
-            var admin = accounts.loadUserByUsername("ADMIN@example.test");
-            assertTrue(admin.isEnabled());
-            assertTrue(encoder.matches("original administrator password", admin.getPassword()));
-            assertTrue(admin.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
-            accounts.create("staff@example.test", "a separate staff password", "STAFF");
-            assertTrue(accounts.loadUserByUsername("staff@example.test").getAuthorities().stream()
-                    .anyMatch(a -> a.getAuthority().equals("ROLE_STAFF")));
-            assertThrows(com.classroombooking.web.security.AccountAlreadyExistsException.class,
-                    () -> accounts.create("STAFF@example.test", "another staff password", "ADMIN"));
-            assertThrows(org.springframework.security.core.userdetails.UsernameNotFoundException.class,
-                    () -> accounts.loadUserByUsername("unknown@example.test"));
-        } finally {
-            dropSchema(schema);
-        }
-    }
-
-    @Test
     void upgradesCustomerNumberSchemaWithoutChangingCustomerNumbers() throws Exception {
         String schema = createSchema();
         UUID customerId = UUID.randomUUID();

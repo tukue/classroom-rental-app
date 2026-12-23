@@ -2,26 +2,25 @@ package com.classroombooking.web.security;
 
 import java.util.Locale;
 import java.util.List;
-import javax.sql.DataSource;
+import com.classroombooking.infrastructure.persistence.jpa.StaffAccountEntity;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.dao.DuplicateKeyException;
 
 /** Login accounts are independent of customers and booking contacts. */
 @Service
 @DependsOn("databaseInitializer")
 public class AccountStore implements UserDetailsService {
-    private final JdbcTemplate jdbc;
+    @PersistenceContext private EntityManager entityManager;
     private final PasswordEncoder passwords;
 
-    public AccountStore(DataSource dataSource, PasswordEncoder passwords) {
-        this.jdbc = new JdbcTemplate(dataSource);
+    public AccountStore(PasswordEncoder passwords) {
         this.passwords = passwords;
     }
 
@@ -30,13 +29,14 @@ public class AccountStore implements UserDetailsService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) {
-        return jdbc.query("SELECT username, password_hash, role, enabled FROM staff_accounts WHERE username = ?",
-                (rs, row) -> User.withUsername(rs.getString(1)).password(rs.getString(2))
-                        .roles(rs.getString(3)).disabled(!rs.getBoolean(4)).build(), normalize(username))
-                .stream().findFirst().orElseThrow(() -> new UsernameNotFoundException("Invalid credentials."));
+        StaffAccountEntity account = entityManager.find(StaffAccountEntity.class, normalize(username));
+        if (account == null) throw new UsernameNotFoundException("Invalid credentials.");
+        return account.userDetails();
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void create(String username, String password, String role) {
         String login = normalize(username);
         if (login.isBlank() || login.length() > 254 || !login.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
@@ -46,49 +46,63 @@ public class AccountStore implements UserDetailsService {
         if (!"STAFF".equals(role) && !"ADMIN".equals(role)) {
             throw new IllegalArgumentException("Role must be STAFF or ADMIN.");
         }
+        StaffAccountEntity account = new StaffAccountEntity(login, passwords.encode(password), role, true);
         try {
-            jdbc.update("INSERT INTO staff_accounts (username, password_hash, role) VALUES (?, ?, ?)",
-                    login, passwords.encode(password), role);
-        } catch (DuplicateKeyException duplicate) {
-            throw new AccountAlreadyExistsException();
+            entityManager.persist(account);
+            entityManager.flush();
+        } catch (RuntimeException exception) {
+            if (isUniqueViolation(exception)) throw new AccountAlreadyExistsException();
+            throw exception;
         }
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<StaffAccount> list() {
-        return jdbc.query("SELECT username, role, enabled, created_at FROM staff_accounts ORDER BY username",
-                (rs, row) -> new StaffAccount(rs.getString("username"), rs.getString("role"),
-                        rs.getBoolean("enabled"), rs.getObject("created_at", java.time.OffsetDateTime.class)));
+        return entityManager.createQuery("select a from StaffAccountEntity a order by a.username", StaffAccountEntity.class)
+                .getResultList().stream().map(AccountStore::staffAccount).toList();
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public StaffAccount get(String username) {
-        return jdbc.query("SELECT username, role, enabled, created_at FROM staff_accounts WHERE username = ?",
-                (rs, row) -> new StaffAccount(rs.getString("username"), rs.getString("role"),
-                        rs.getBoolean("enabled"), rs.getObject("created_at", java.time.OffsetDateTime.class)),
-                normalize(username)).stream().findFirst().orElseThrow(AccountNotFoundException::new);
+        StaffAccountEntity account = entityManager.find(StaffAccountEntity.class, normalize(username));
+        if (account == null) throw new AccountNotFoundException();
+        return staffAccount(account);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void resetPassword(String username, String password) {
         validatePassword(password);
-        String login = normalize(username);
-        boolean exists = !jdbc.query("SELECT 1 FROM staff_accounts WHERE username = ?",
-                (rs, row) -> Boolean.TRUE, login).isEmpty();
-        if (!exists) {
-            throw new AccountNotFoundException();
-        }
-        jdbc.update("UPDATE staff_accounts SET password_hash = ? WHERE username = ?",
-                passwords.encode(password), login);
+        StaffAccountEntity account = requireAccount(username);
+        account.replacePasswordHash(passwords.encode(password));
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public AccountStatus status(String username) {
-        return jdbc.query("SELECT role, enabled FROM staff_accounts WHERE username = ?",
-                (rs, row) -> new AccountStatus(rs.getString("role"), rs.getBoolean("enabled")), normalize(username))
-                .stream().findFirst().orElseThrow(AccountNotFoundException::new);
+        StaffAccountEntity account = requireAccount(username);
+        return new AccountStatus(account.role(), account.enabled());
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void setEnabled(String username, boolean enabled) {
-        if (jdbc.update("UPDATE staff_accounts SET enabled = ? WHERE username = ?", enabled, normalize(username)) == 0) {
-            throw new AccountNotFoundException();
+        requireAccount(username).setEnabled(enabled);
+    }
+
+    private StaffAccountEntity requireAccount(String username) {
+        StaffAccountEntity account = entityManager.find(StaffAccountEntity.class, normalize(username));
+        if (account == null) throw new AccountNotFoundException();
+        return account;
+    }
+
+    private static StaffAccount staffAccount(StaffAccountEntity account) {
+        return new StaffAccount(account.username(), account.role(), account.enabled(), account.createdAt());
+    }
+
+    private static boolean isUniqueViolation(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && violation.getSQLException() != null
+                    && "23505".equals(violation.getSQLException().getSQLState())) return true;
         }
+        return false;
     }
 
     private static void validatePassword(String password) {
