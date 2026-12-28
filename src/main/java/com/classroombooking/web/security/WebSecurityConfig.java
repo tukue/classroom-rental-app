@@ -75,8 +75,8 @@ public class WebSecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/api/auth/me",
                                 "/api/customers", "/api/classrooms", "/api/equipment",
-                                "/api/rooms/search", "/api/bookings/upcoming").hasAnyRole("STAFF", "ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/customers", "/api/bookings").hasAnyRole("STAFF", "ADMIN")
+                                "/api/rooms/search", "/api/bookings/upcoming", "/api/bookings/{id}", "/api/bookings/{id}/history").hasAnyRole("STAFF", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/customers", "/api/bookings", "/api/bookings/{id}/cancel", "/api/bookings/{id}/reschedule").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/customers/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/customers/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/classrooms").hasRole("ADMIN")

@@ -43,6 +43,22 @@ class LoginAttemptThrottleTest {
         assertFalse(throttle.isBlocked("person@example.test", "192.0.2.1"));
     }
 
+    @Test
+    void fullCapacityPreservesTrackedBlocksAndRejectsUntrackedKeysUntilExpiry() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-28T12:00:00Z"));
+        LoginAttemptThrottle throttle = new LoginAttemptThrottle(1, Duration.ofMinutes(15), Duration.ofMinutes(5),
+                1, clock);
+
+        throttle.recordFailure("blocked@example.test", "192.0.2.1");
+        assertTrue(throttle.isBlocked("blocked@example.test", "192.0.2.1"));
+        throttle.recordFailure("untracked@example.test", "192.0.2.2");
+        assertTrue(throttle.isBlocked("untracked@example.test", "192.0.2.2"));
+        assertTrue(throttle.isBlocked("blocked@example.test", "192.0.2.1"));
+
+        clock.advance(Duration.ofMinutes(5));
+        assertFalse(throttle.isBlocked("untracked@example.test", "192.0.2.2"));
+    }
+
     private static final class MutableClock extends Clock {
         private Instant now;
 

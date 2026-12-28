@@ -260,3 +260,9 @@ bash scripts/verify-db.sh
 ```
 
 That runner overrides inherited database settings, clears `JDBC_URL`, and starts a PostgreSQL test container. The browser runner disables the private `.env` import and supplies the container's JDBC URL explicitly. CI also uses containerized PostgreSQL for integration tests. Supabase remains an alternative managed PostgreSQL provider discussed in the [web enhancement approach](../FURTHER_ENHANCEMENTS.md).
+
+Booking lifecycle writes use a dedicated transactional JPA adapter and optimistic booking
+versions. PostgreSQL records history snapshots in the same transaction, including console
+inserts. Cancelled bookings remain stored and release their time slots in both adapters.
+See [booking cancellation, rescheduling and history](booking-lifecycle.md) for API, schema,
+concurrency, migration and verification details.

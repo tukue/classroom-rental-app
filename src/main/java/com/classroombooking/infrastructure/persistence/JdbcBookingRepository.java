@@ -90,7 +90,7 @@ public final class JdbcBookingRepository implements BookingRepository, BookingSc
     public List<Booking> findOverlapping(UUID classroomId, OffsetDateTime startsAt,
                                          OffsetDateTime endsAt) {
         String sql = "SELECT " + BOOKING_COLUMNS + " FROM bookings "
-                + "WHERE classroom_id = ? AND starts_at < ? AND ends_at > ? ORDER BY starts_at";
+                + "WHERE status = 'ACTIVE' AND classroom_id = ? AND starts_at < ? AND ends_at > ? ORDER BY starts_at";
         return query(sql, statement -> {
             statement.setObject(1, classroomId);
             statement.setObject(2, endsAt);
@@ -116,7 +116,7 @@ public final class JdbcBookingRepository implements BookingRepository, BookingSc
     private List<Booking> findUpcoming(String scope, UUID id, OffsetDateTime from) {
         Objects.requireNonNull(from, "from");
         // Scope fragments are fixed internally; caller-provided values are bound parameters.
-        return query("SELECT " + BOOKING_COLUMNS + " FROM bookings WHERE starts_at >= ?" + scope,
+        return query("SELECT " + BOOKING_COLUMNS + " FROM bookings WHERE status = 'ACTIVE' AND starts_at >= ?" + scope,
                 statement -> {
                     statement.setObject(1, from);
                     if (id != null) {
@@ -127,7 +127,7 @@ public final class JdbcBookingRepository implements BookingRepository, BookingSc
 
     private boolean hasOverlap(Connection connection, UUID classroomId,
                                OffsetDateTime startsAt, OffsetDateTime endsAt) throws SQLException {
-        String sql = "SELECT 1 FROM bookings WHERE classroom_id = ? "
+        String sql = "SELECT 1 FROM bookings WHERE status = 'ACTIVE' AND classroom_id = ? "
                 + "AND starts_at < ? AND ends_at > ? LIMIT 1";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, classroomId);

@@ -16,7 +16,7 @@ public final class LoginAttemptThrottle {
     private final Duration blockDuration;
     private final int maxTrackedKeys;
     private final Clock clock;
-    private final Map<Key, AttemptState> attempts = new LinkedHashMap<>();
+    private final Map<Key, AttemptState> attempts = new LinkedHashMap<>(16, 0.75f, true);
 
     public LoginAttemptThrottle(int maxFailures, Duration failureWindow, Duration blockDuration,
                                 int maxTrackedKeys, Clock clock) {
@@ -34,7 +34,8 @@ public final class LoginAttemptThrottle {
         Instant now = clock.instant();
         removeExpired(now);
         AttemptState state = attempts.get(key(username, remoteAddress));
-        return state != null && state.blockedUntil() != null && now.isBefore(state.blockedUntil());
+        if (state == null) return attempts.size() >= maxTrackedKeys;
+        return state.blockedUntil() != null && now.isBefore(state.blockedUntil());
     }
 
     public synchronized void recordFailure(String username, String remoteAddress) {
@@ -42,6 +43,7 @@ public final class LoginAttemptThrottle {
         removeExpired(now);
         Key key = key(username, remoteAddress);
         AttemptState current = attempts.get(key);
+        if (current == null && attempts.size() >= maxTrackedKeys) return;
         if (current != null && current.blockedUntil() != null && now.isBefore(current.blockedUntil())) {
             return;
         }
@@ -51,28 +53,19 @@ public final class LoginAttemptThrottle {
         Instant windowStartedAt = failures == 1 ? now : current.windowStartedAt();
         Instant blockedUntil = failures >= maxFailures ? now.plus(blockDuration) : null;
         attempts.put(key, new AttemptState(failures, windowStartedAt, blockedUntil));
-        trimToCapacity();
     }
 
     public synchronized void clear(String username, String remoteAddress) {
         attempts.remove(key(username, remoteAddress));
     }
 
-    private void removeExpired(Instant now) {
+    private synchronized void removeExpired(Instant now) {
         Iterator<AttemptState> states = attempts.values().iterator();
         while (states.hasNext()) {
             AttemptState state = states.next();
             Instant expiresAt = state.blockedUntil() == null
                     ? state.windowStartedAt().plus(failureWindow) : state.blockedUntil();
             if (!now.isBefore(expiresAt)) states.remove();
-        }
-    }
-
-    private void trimToCapacity() {
-        Iterator<Key> keys = attempts.keySet().iterator();
-        while (attempts.size() > maxTrackedKeys && keys.hasNext()) {
-            keys.next();
-            keys.remove();
         }
     }
 

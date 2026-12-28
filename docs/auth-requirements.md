@@ -37,7 +37,8 @@ Each increment must have focused acceptance tests before the next increment begi
 - The last enabled administrator cannot be disabled, and administrators cannot disable their own account.
 - Login attempts are throttled in memory by normalized username and remote address. Five failures
   within 15 minutes temporarily block that pair for 15 minutes; successful login clears its state.
-  Responses stay generic, and expired/old entries are removed with a bounded tracker.
+  Responses stay generic, and expired entries are removed. When the bounded tracker is full,
+  new untracked login keys are rejected until space becomes available rather than evicting a block.
 
 Restrict access to trusted users until deployment hardening is complete.
 

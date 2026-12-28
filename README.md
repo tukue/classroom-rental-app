@@ -322,7 +322,8 @@ a successful login clears its failure state. Both durations and the failure limi
 configurable with `app.security.login-throttling.max-failures`,
 `app.security.login-throttling.failure-window`, and
 `app.security.login-throttling.block-duration`. The bounded in-memory tracker is intended for
-the current single-instance deployment; multi-instance deployments need a shared limiter.
+the current single-instance deployment; when it is full, new untracked login keys are rejected
+until expired entries free capacity. Multi-instance deployments need a shared limiter.
 
 `GET /api/auth/me` returns only the current username and roles. Public `GET /api/auth/csrf`
 returns the CSRF header name, parameter name, and token for the current session. Login, logout,
@@ -481,3 +482,8 @@ The detailed implementation diagrams, including services, repository abstraction
 ## Git workflow
 
 Implement one feature at a time on a short-lived branch from `main`. Keep commits small and focused, with messages that explain the change. After review and verification, merge the completed feature branch back into `main`. See the [implementation plan](docs/implementation-plan.md) for the planned feature sequence.
+
+Authenticated staff and administrators can cancel and reschedule bookings while preserving
+history. Cancellation retains the booking and releases its slot; rescheduling checks overlaps
+and requires the latest booking version. See [the booking lifecycle API](docs/booking-lifecycle.md)
+for routes, request formats and migration details.

@@ -23,7 +23,9 @@ public final class SchemaMigrationRunner {
             new Migration(3, "Add staff accounts", "/db/migrations/V3__staff_accounts.sql"),
             new Migration(4, "Attribute bookings to staff operators", "/db/migrations/V4__booking_operator.sql"),
             new Migration(5, "Add optimistic locking to mutable web records",
-                    "/db/migrations/V5__optimistic_locking.sql"));
+                    "/db/migrations/V5__optimistic_locking.sql"),
+            new Migration(6, "Preserve booking cancellation and rescheduling history",
+                    "/db/migrations/V6__booking_lifecycle.sql"));
 
     private final ConnectionFactory connectionFactory;
 
