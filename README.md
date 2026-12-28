@@ -322,7 +322,8 @@ a successful login clears its failure state. Both durations and the failure limi
 configurable with `app.security.login-throttling.max-failures`,
 `app.security.login-throttling.failure-window`, and
 `app.security.login-throttling.block-duration`. The bounded in-memory tracker is intended for
-the current single-instance deployment; multi-instance deployments need a shared limiter.
+the current single-instance deployment; when it is full, new untracked login keys are rejected
+until expired entries free capacity. Multi-instance deployments need a shared limiter.
 
 `GET /api/auth/me` returns only the current username and roles. Public `GET /api/auth/csrf`
 returns the CSRF header name, parameter name, and token for the current session. Login, logout,
