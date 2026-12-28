@@ -20,6 +20,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -32,6 +35,7 @@ class SessionSecurityTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired PasswordEncoder passwords;
+    @Autowired LoginAttemptThrottle loginAttemptThrottle;
     @MockitoBean UserDetailsService accounts;
 
     @BeforeEach
@@ -40,7 +44,7 @@ class SessionSecurityTest {
         when(accounts.loadUserByUsername(anyString())).thenAnswer(invocation -> {
             String username = invocation.getArgument(0);
             if (!username.equals("staff@example.test") && !username.equals("admin@example.test")
-                    && !username.equals("disabled@example.test")) {
+                    && !username.equals("disabled@example.test") && !username.equals("throttle@example.test")) {
                 throw new UsernameNotFoundException("Invalid credentials.");
             }
             return User.withUsername(username).password(hash).roles(username.startsWith("admin") ? "ADMIN" : "STAFF")
@@ -143,5 +147,31 @@ class SessionSecurityTest {
                     .andExpect(content().string(org.hamcrest.Matchers.containsString("Invalid credentials")));
             mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
         }
+    }
+
+    @Test
+    void repeatedFailuresTemporarilyBlockLoginBeforePasswordVerification() throws Exception {
+        clearInvocations(accounts);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mvc.perform(post("/login").with(org.springframework.security.test.web.servlet.request
+                                    .SecurityMockMvcRequestPostProcessors.csrf())
+                            .with(request -> {
+                                request.setRemoteAddr("192.0.2.55");
+                                return request;
+                            })
+                            .param("username", "throttle@example.test").param("password", "wrong"))
+                    .andExpect(redirectedUrl("/login?error"));
+        }
+        assertTrue(loginAttemptThrottle.isBlocked("throttle@example.test", "192.0.2.55"));
+
+        mvc.perform(post("/login").with(org.springframework.security.test.web.servlet.request
+                                .SecurityMockMvcRequestPostProcessors.csrf())
+                        .with(request -> {
+                            request.setRemoteAddr("192.0.2.55");
+                            return request;
+                        })
+                        .param("username", "throttle@example.test").param("password", PASSWORD))
+                .andExpect(redirectedUrl("/login?error"));
+        verify(accounts, times(5)).loadUserByUsername("throttle@example.test");
     }
 }

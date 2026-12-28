@@ -316,6 +316,14 @@ production HTTPS. `SESSION_TIMEOUT` configures the idle timeout (default `30m`).
 `SESSION_COOKIE_SAME_SITE` configures the cookie policy (`lax`, `strict`, or `none`).
 `none` requires secure cookies over HTTPS.
 
+Login attempts are throttled per normalized username and remote address. By default, five
+failed attempts within 15 minutes block further password checks for that pair for 15 minutes;
+a successful login clears its failure state. Both durations and the failure limit are
+configurable with `app.security.login-throttling.max-failures`,
+`app.security.login-throttling.failure-window`, and
+`app.security.login-throttling.block-duration`. The bounded in-memory tracker is intended for
+the current single-instance deployment; multi-instance deployments need a shared limiter.
+
 `GET /api/auth/me` returns only the current username and roles. Public `GET /api/auth/csrf`
 returns the CSRF header name, parameter name, and token for the current session. Login, logout,
 and business writes require CSRF; the frontend sends the token automatically and obtains a
@@ -326,9 +334,10 @@ create bookings, and view schedules. **Only ADMIN can create, edit, or delete cl
 Unlisted endpoints and HTTP methods are denied. Staff do not see classroom management controls;
 permissions are enforced on the server even when requests are made directly.
 
-Account management, session revocation after account changes, booking attribution, and login
-throttling remain later increments. The console remains a privileged local tool independent
-of web roles. See the [authorization requirements](docs/auth-requirements.md) for the endpoint policy.
+Account management, session revocation after account changes, and booking attribution are
+implemented. Login throttling is enabled with configurable temporary blocks. The console
+remains a privileged local tool independent of web roles. See the
+[authorization requirements](docs/auth-requirements.md) for the endpoint policy.
 
 ## Console features
 
