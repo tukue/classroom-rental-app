@@ -33,7 +33,7 @@ public class JpaBookingScheduleRepository implements BookingScheduleRepository {
     }
 
     private List<Booking> upcoming(String scope, UUID id, OffsetDateTime from) {
-        var query = entityManager.createQuery("select b from BookingEntity b where b.startsAt >= :from" + scope
+        var query = entityManager.createQuery("select b from BookingEntity b where b.status = 'ACTIVE' and b.startsAt >= :from" + scope
                         + " order by b.startsAt", BookingEntity.class).setParameter("from", from);
         if (id != null) query.setParameter("id", id);
         return query.getResultList().stream().map(JpaMappings::booking).toList();

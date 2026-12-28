@@ -93,7 +93,14 @@ class BookingAttributionIntegrationTest {
     void upgradeFromV3PreservesHistoricalBookingAndContactWithoutInventingCreator() throws Exception {
         Booking historical = booking(null);
         try (Connection connection = connections.openConnection(); Statement sql = connection.createStatement()) {
-            sql.execute("ALTER TABLE bookings DROP COLUMN created_by_username");
+            sql.execute("DROP TRIGGER bookings_history ON bookings");
+                sql.execute("DROP FUNCTION record_booking_history()");
+                sql.execute("DROP TABLE booking_history");
+                sql.execute("ALTER TABLE bookings DROP CONSTRAINT bookings_active_no_overlap");
+                sql.execute("ALTER TABLE bookings ADD CONSTRAINT bookings_classroom_id_tstzrange_excl EXCLUDE USING gist (classroom_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&)");
+                sql.execute("ALTER TABLE bookings DROP COLUMN status, DROP COLUMN version, DROP COLUMN changed_by_username");
+                sql.execute("DELETE FROM schema_migrations WHERE version = 6");
+                sql.execute("ALTER TABLE bookings DROP COLUMN created_by_username");
             sql.execute("DELETE FROM schema_migrations WHERE version = 5");
             sql.execute("ALTER TABLE classrooms DROP COLUMN version");
             sql.execute("ALTER TABLE customers DROP COLUMN version");
@@ -115,6 +122,16 @@ class BookingAttributionIntegrationTest {
         new SchemaMigrationRunner(connections).migrate();
         new SchemaMigrationRunner(connections).migrate();
         assertEquals(historical, new JdbcBookingRepository(connections).findById(historical.id()).orElseThrow());
+        try (Connection connection = connections.openConnection(); Statement sql = connection.createStatement();
+             var rows = sql.executeQuery("SELECT event, changed_by_username, changed_at, comments FROM booking_history")) {
+            assertTrue(rows.next());
+            assertEquals("BASELINE", rows.getString("event"));
+            assertNull(rows.getString("changed_by_username"));
+            assertNotNull(rows.getObject("changed_at"));
+            assertEquals(historical.comments(), rows.getString("comments"));
+            assertFalse(rows.next());
+        }
+
         assertEquals(customer.customerNumber(), new JdbcCustomerRepository(connections)
                 .findById(customer.id()).orElseThrow().customerNumber());
         assertEquals(contact, new JdbcBookingUserRepository(connections).findById(contact.id()).orElseThrow());

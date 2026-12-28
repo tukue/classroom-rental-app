@@ -16,7 +16,7 @@ public class JpaBookingAvailabilityRepository implements BookingAvailabilityRepo
     @Override
     @Transactional(readOnly = true)
     public List<Booking> findOverlapping(OffsetDateTime startsAt, OffsetDateTime endsAt) {
-        return entityManager.createQuery("select b from BookingEntity b where b.startsAt < :endsAt "
+        return entityManager.createQuery("select b from BookingEntity b where b.status = 'ACTIVE' and b.startsAt < :endsAt "
                         + "and b.endsAt > :startsAt", BookingEntity.class)
                 .setParameter("startsAt", startsAt).setParameter("endsAt", endsAt)
                 .getResultList().stream().map(JpaMappings::booking).toList();

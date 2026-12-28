@@ -64,7 +64,7 @@ public class JpaBookingRepository implements BookingRepository {
     @Transactional(readOnly = true)
     public List<Booking> findOverlapping(UUID classroomId, OffsetDateTime startsAt, OffsetDateTime endsAt) {
         return entityManager.createQuery("select b from BookingEntity b where b.classroomId = :classroomId "
-                        + "and b.startsAt < :endsAt and b.endsAt > :startsAt order by b.startsAt", BookingEntity.class)
+                        + "and b.status = 'ACTIVE' and b.startsAt < :endsAt and b.endsAt > :startsAt order by b.startsAt", BookingEntity.class)
                 .setParameter("classroomId", classroomId).setParameter("startsAt", startsAt)
                 .setParameter("endsAt", endsAt).getResultList().stream().map(JpaMappings::booking).toList();
     }

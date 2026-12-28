@@ -35,5 +35,27 @@ class BookingEntity {
     @Column(name = "created_by_username", length = 254)
     String createdByUsername;
 
+    @Column(nullable = false)
+    String status = "ACTIVE";
+
+    @jakarta.persistence.Version
+    @Column(nullable = false)
+    long version;
+
+    @Column(name = "changed_by_username", length = 254)
+    String changedByUsername;
+
+    void cancel(String actor) {
+        status = "CANCELLED";
+        changedByUsername = actor;
+    }
+
+    void reschedule(UUID room, OffsetDateTime start, OffsetDateTime end, String actor) {
+        classroomId = room;
+        startsAt = start;
+        endsAt = end;
+        changedByUsername = actor;
+    }
+
     protected BookingEntity() { }
 }

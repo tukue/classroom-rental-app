@@ -1,6 +1,7 @@
 package com.classroombooking.web.controller;
 
 import com.classroombooking.application.booking.BookingDuplicateException;
+import com.classroombooking.application.booking.BookingStateConflictException;
 import com.classroombooking.application.classroom.ClassroomNotFoundException;
 import com.classroombooking.application.classroom.ClassroomInUseException;
 import com.classroombooking.application.equipment.EquipmentNotRegisteredException;
@@ -70,6 +71,12 @@ public class ApiExceptionAdvice {
         return new ErrorResponse(exception.getMessage());
     }
 
+    @ExceptionHandler(BookingStateConflictException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse bookingStateConflict(BookingStateConflictException exception) {
+        return new ErrorResponse(exception.getMessage());
+    }
+
     @ExceptionHandler(ConcurrentUpdateException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse concurrentUpdate(ConcurrentUpdateException exception) {
@@ -85,6 +92,12 @@ public class ApiExceptionAdvice {
     @ExceptionHandler(AccountNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ErrorResponse accountNotFound(AccountNotFoundException exception) {
+        return new ErrorResponse(exception.getMessage());
+    }
+
+    @ExceptionHandler(com.classroombooking.application.booking.BookingNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse bookingNotFound(com.classroombooking.application.booking.BookingNotFoundException exception) {
         return new ErrorResponse(exception.getMessage());
     }
 

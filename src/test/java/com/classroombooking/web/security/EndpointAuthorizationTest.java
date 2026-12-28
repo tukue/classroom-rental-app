@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Checks real endpoint mappings through the production authorization and CSRF filters. */
 @WebMvcTest({CustomerController.class, ClassroomController.class, RoomSearchController.class,
-        BookingController.class, BookingScheduleController.class, SessionController.class, AdminAccountController.class})
+        BookingController.class, BookingLifecycleController.class, BookingScheduleController.class, SessionController.class, AdminAccountController.class})
 @Import({WebSecurityConfig.class, AccountConfig.class})
 class EndpointAuthorizationTest {
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -59,6 +59,7 @@ class EndpointAuthorizationTest {
     @MockitoBean RoomSearchService search;
     @MockitoBean RoomRequirementsFactory requirements;
     @MockitoBean BookingService bookings;
+    @MockitoBean com.classroombooking.application.booking.BookingLifecycleService lifecycle;
     @MockitoBean BookingScheduleService schedules;
     @MockitoBean UserDetailsService accounts;
     @MockitoBean AccountManagementService accountManagement;
@@ -90,6 +91,11 @@ class EndpointAuthorizationTest {
                 new Endpoint("GET", "/api/rooms/search?minCapacity=1&startsAt=2027-01-04T09:00:00Z&endsAt=2027-01-04T10:00:00Z", "", false, 200),
                 new Endpoint("POST", "/api/bookings", BOOKING, false, 201),
                 new Endpoint("GET", "/api/bookings/upcoming", "", false, 200),
+                new Endpoint("GET", "/api/bookings/" + ID, "", false, 200),
+                new Endpoint("GET", "/api/bookings/" + ID + "/history", "", false, 200),
+                new Endpoint("POST", "/api/bookings/" + ID + "/cancel", "{\"version\":0}", false, 200),
+                new Endpoint("POST", "/api/bookings/" + ID + "/reschedule",
+                        "{\"version\":0,\"classroomId\":\"" + ID + "\",\"startsAt\":\"2027-01-05T09:00:00Z\",\"endsAt\":\"2027-01-05T10:00:00Z\"}", false, 200),
                 new Endpoint("POST", "/api/classrooms", ROOM, true, 201),
                 new Endpoint("PUT", "/api/classrooms/" + ID, ROOM, true, 200),
                 new Endpoint("DELETE", "/api/classrooms/" + ID, "", true, 204));
@@ -107,6 +113,13 @@ class EndpointAuthorizationTest {
 
     @BeforeEach
     void responses() {
+        var revision = new BookingRevision(new Booking(ID, ID, ID, ID,
+                OffsetDateTime.parse("2027-01-04T09:00:00Z"), OffsetDateTime.parse("2027-01-04T10:00:00Z"), ""),
+                "ACTIVE", 0, "CREATED", "operator@example.test", OffsetDateTime.now());
+        when(lifecycle.get(ID)).thenReturn(revision);
+        when(lifecycle.history(ID)).thenReturn(List.of(revision));
+        when(lifecycle.cancel(eq(ID), eq(0L), anyString())).thenReturn(revision);
+        when(lifecycle.reschedule(eq(ID), eq(0L), eq(ID), any(), any(), anyString())).thenReturn(revision);
         Classroom room = new Classroom(ID, "Room A", 10, Set.of(), false);
         AccountStore.StaffAccount staffAccount = new AccountStore.StaffAccount(
                 "staff@example.test", "STAFF", true, OffsetDateTime.parse("2026-12-01T00:00:00Z"));
@@ -202,6 +215,15 @@ class EndpointAuthorizationTest {
         noBusinessCalls();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"cancel", "reschedule"})
+    void lifecycleWritesRequireCsrf(String operation) throws Exception {
+        mvc.perform(post("/api/bookings/" + ID + "/" + operation).with(user("staff").roles("STAFF"))
+                .contentType("application/json").content("{\"version\":0}"))
+                .andExpect(status().isForbidden());
+        noBusinessCalls();
+    }
+
     @Test
     void csrfSessionWithoutAuthenticationCannotLogout() throws Exception {
         MockHttpSession session = new MockHttpSession();
@@ -212,6 +234,6 @@ class EndpointAuthorizationTest {
     }
 
     private void noBusinessCalls() {
-        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules, accountManagement);
+        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules, accountManagement, lifecycle);
     }
 }

@@ -391,6 +391,42 @@ async function run() {
   await waitText('#booking-confirmation', 'Booking confirmed');
   await nav('schedule');
   await waitText('#sc-list', 'Staff booking');
+  const lifecycle = await evaluate(async () => {
+    const upcoming = await fetch('/api/bookings/upcoming').then(r => r.json());
+    const booking = upcoming.find(b => b.comments === 'Staff booking');
+    const path = '/api/bookings/' + booking.id;
+    const csrf = await fetch('/api/auth/csrf').then(r => r.json());
+    const headers = {'Content-Type':'application/json', [csrf.headerName]:csrf.token};
+    const initial = await fetch(path).then(r => r.json());
+    const body = {version:initial.version, classroomId:booking.classroomId,
+      startsAt:new Date(Date.parse(booking.startsAt) + 7 * 86400000).toISOString(),
+      endsAt:new Date(Date.parse(booking.endsAt) + 7 * 86400000).toISOString()};
+    const move = await fetch(path + '/reschedule', {method:'POST', headers, body:JSON.stringify(body)});
+    const moved = await move.json();
+    const stale = await fetch(path + '/cancel', {method:'POST', headers, body:JSON.stringify({version:initial.version})});
+    const cancel = await fetch(path + '/cancel', {method:'POST', headers, body:JSON.stringify({version:moved.version})});
+    const cancelled = await cancel.json();
+    const history = await fetch(path + '/history').then(r => r.json());
+    const after = await fetch('/api/bookings/upcoming').then(r => r.json());
+    const retained = await fetch(path).then(r => r.json());
+    return {move:move.status, stale:stale.status, cancel:cancel.status, cancelled:cancelled.status,
+      retained:retained.booking.id === booking.id, scheduled:after.some(b => b.id === booking.id),
+      events:history.map(h => h.event), versions:history.map(h => h.version),
+      originalStart:history[0].booking.startsAt === booking.startsAt,
+      actors:history.map(h => h.changedByUsername)};
+  });
+  assert.equal(lifecycle.move, 200);
+  assert.equal(lifecycle.stale, 409);
+  assert.equal(lifecycle.cancel, 200);
+  assert.equal(lifecycle.cancelled, 'CANCELLED');
+  assert.equal(lifecycle.retained, true);
+  assert.equal(lifecycle.scheduled, false);
+  assert.equal(lifecycle.originalStart, true);
+  assert.deepEqual(lifecycle.events, ['CREATED', 'RESCHEDULED', 'CANCELLED']);
+  assert.deepEqual(lifecycle.versions, [0, 1, 2]);
+  assert.deepEqual(lifecycle.actors, Array(3).fill(process.env.WEB_SMOKE_STAFF_EMAIL));
+  console.log('PASS staff rescheduling, stale-write rejection, cancellation and preserved history');
+
   await click('#logout-form button');
   await until(() => evaluate(() => location.pathname === '/login'), 'staff logout');
   assert.equal(await evaluate(async () => (await fetch('/api/auth/me')).status), 401);
