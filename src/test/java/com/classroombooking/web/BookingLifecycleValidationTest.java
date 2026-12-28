@@ -45,6 +45,22 @@ class BookingLifecycleValidationTest {
         verifyNoInteractions(lifecycle);
     }
 
+    @Test void cancelledBookingUsesStateConflictRatherThanOverlapError() throws Exception {
+        when(lifecycle.cancel(any(), anyLong(), anyString())).thenThrow(new BookingStateConflictException());
+        mvc.perform(post(path + "/cancel").with(user("staff").roles("STAFF")).with(csrf())
+                .contentType("application/json").content("{\"version\":1}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Cancelled bookings cannot be changed."));
+        when(lifecycle.reschedule(any(), anyLong(), any(), any(), any(), anyString()))
+                .thenThrow(new BookingStateConflictException());
+        mvc.perform(post(path + "/reschedule").with(user("admin").roles("ADMIN")).with(csrf())
+                .contentType("application/json").content("""
+                        {"version":1,"classroomId":"%s","startsAt":"2027-01-04T09:00:00Z","endsAt":"2027-01-04T10:00:00Z"}
+                        """.formatted(UUID.randomUUID())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Cancelled bookings cannot be changed."));
+    }
+
     @Test void mapsMissingAndStaleAndPersistenceFailuresSafely() throws Exception {
         when(lifecycle.get(any())).thenThrow(new BookingNotFoundException());
         mvc.perform(get(path).with(user("staff").roles("STAFF"))).andExpect(status().isNotFound());
