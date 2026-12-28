@@ -1,6 +1,9 @@
 package com.classroombooking.web.security;
 
 import jakarta.servlet.DispatcherType;
+import java.time.Clock;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -21,6 +24,15 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 @Configuration(proxyBeanMethods = false)
 public class WebSecurityConfig {
     @Bean
+    LoginAttemptThrottle loginAttemptThrottle(
+            @Value("${app.security.login-throttling.max-failures:5}") int maxFailures,
+            @Value("${app.security.login-throttling.failure-window:15m}") Duration failureWindow,
+            @Value("${app.security.login-throttling.block-duration:15m}") Duration blockDuration,
+            @Value("${app.security.login-throttling.max-tracked-keys:10000}") int maxTrackedKeys) {
+        return new LoginAttemptThrottle(maxFailures, failureWindow, blockDuration, maxTrackedKeys, Clock.systemUTC());
+    }
+
+    @Bean
     SessionRegistry sessionRegistry() {
         return new SessionRegistryImpl();
     }
@@ -31,7 +43,8 @@ public class WebSecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, SessionRegistry sessionRegistry) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, SessionRegistry sessionRegistry,
+                                            LoginAttemptThrottle loginAttemptThrottle) throws Exception {
         return http
                 // Keep identity and CSRF responses out of browser/proxy caches.
                 .headers(headers -> headers
@@ -74,14 +87,22 @@ public class WebSecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/admin/accounts/{username}/password").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/admin/accounts/{username}/enabled").hasRole("ADMIN")
                         .anyRequest().denyAll())
+                .addFilterBefore(new LoginThrottleFilter(loginAttemptThrottle), UsernamePasswordAuthenticationFilter.class)
                 .formLogin(login -> login
                         .defaultSuccessUrl("/", true)
                         // Customize the filter to redirect failures while preserving the generated login page.
                         .withObjectPostProcessor(new ObjectPostProcessor<UsernamePasswordAuthenticationFilter>() {
                             @Override
                             public <O extends UsernamePasswordAuthenticationFilter> O postProcess(O filter) {
-                                filter.setAuthenticationFailureHandler((request, response, failure) ->
-                                        response.sendRedirect("/login?error"));
+                                filter.setAuthenticationFailureHandler((request, response, failure) -> {
+                                    loginAttemptThrottle.recordFailure(request.getParameter("username"),
+                                            request.getRemoteAddr());
+                                    response.sendRedirect(request.getContextPath() + "/login?error");
+                                });
+                                filter.setAuthenticationSuccessHandler((request, response, authentication) -> {
+                                    loginAttemptThrottle.clear(request.getParameter("username"), request.getRemoteAddr());
+                                    response.sendRedirect(request.getContextPath() + "/");
+                                });
                                 return filter;
                             }
                         }))
