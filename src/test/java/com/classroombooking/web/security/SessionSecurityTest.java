@@ -40,6 +40,11 @@ class SessionSecurityTest {
 
     @BeforeEach
     void accounts() {
+        for (String username : new String[]{"staff@example.test", "admin@example.test", "disabled@example.test",
+                "missing@example.test", "throttle@example.test"}) {
+            loginAttemptThrottle.clear(username, "127.0.0.1");
+            loginAttemptThrottle.clear(username, "192.0.2.55");
+        }
         String hash = passwords.encode(PASSWORD);
         when(accounts.loadUserByUsername(anyString())).thenAnswer(invocation -> {
             String username = invocation.getArgument(0);

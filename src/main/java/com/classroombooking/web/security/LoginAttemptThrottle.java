@@ -16,7 +16,7 @@ public final class LoginAttemptThrottle {
     private final Duration blockDuration;
     private final int maxTrackedKeys;
     private final Clock clock;
-    private final Map<Key, AttemptState> attempts = new LinkedHashMap<>();
+    private final Map<Key, AttemptState> attempts = new LinkedHashMap<>(16, 0.75f, true);
 
     public LoginAttemptThrottle(int maxFailures, Duration failureWindow, Duration blockDuration,
                                 int maxTrackedKeys, Clock clock) {
@@ -58,7 +58,7 @@ public final class LoginAttemptThrottle {
         attempts.remove(key(username, remoteAddress));
     }
 
-    private void removeExpired(Instant now) {
+    private synchronized void removeExpired(Instant now) {
         Iterator<AttemptState> states = attempts.values().iterator();
         while (states.hasNext()) {
             AttemptState state = states.next();
@@ -68,7 +68,7 @@ public final class LoginAttemptThrottle {
         }
     }
 
-    private void trimToCapacity() {
+    private synchronized void trimToCapacity() {
         Iterator<Key> keys = attempts.keySet().iterator();
         while (attempts.size() > maxTrackedKeys && keys.hasNext()) {
             keys.next();
