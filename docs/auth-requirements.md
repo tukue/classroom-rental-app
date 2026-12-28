@@ -35,8 +35,12 @@ Each increment must have focused acceptance tests before the next increment begi
 - There are no default credentials. Administrators can create accounts, reset passwords, and
   enable or disable accounts; password and enabled-status changes revoke registered sessions.
 - The last enabled administrator cannot be disabled, and administrators cannot disable their own account.
+- Login attempts are throttled in memory by normalized username and remote address. Five failures
+  within 15 minutes temporarily block that pair for 15 minutes; successful login clears its state.
+  Responses stay generic, and expired entries are removed. When the bounded tracker is full,
+  new untracked login keys are rejected until space becomes available rather than evicting a block.
 
-Restrict access to trusted users until login abuse controls and deployment hardening are implemented.
+Restrict access to trusted users until deployment hardening is complete.
 
 ## How authentication is implemented
 
@@ -96,6 +100,10 @@ to return to login. Authentication and CSRF responses have cache prevention head
 | `SESSION_TIMEOUT` | Session idle lifetime. |
 | `SESSION_COOKIE_SECURE` | Controls HTTPS-only session cookies; local HTTP needs an explicit override. |
 | `SESSION_COOKIE_SAME_SITE` | Optional override of the session cookie's SameSite policy. |
+| `app.security.login-throttling.max-failures` | Failed attempts in the window before a temporary block (default `5`). |
+| `app.security.login-throttling.failure-window` | Time window for counting failures (default `15m`). |
+| `app.security.login-throttling.block-duration` | Temporary block duration (default `15m`). |
+| `app.security.login-throttling.max-tracked-keys` | Maximum in-memory username/address entries (default `10000`). |
 
 `application.properties` defines these settings. Cookies are HttpOnly. Sessions are held in
 application memory, so a restart ends existing sessions; multiple application instances need
@@ -179,7 +187,7 @@ The privileged local console continues to use the same services independently of
 | SEC-04 | Keep frontend and API on the same origin. | Do not enable broad credentialed cross-origin access. Any future cross-origin client requires an explicit origin policy. |
 | SEC-05 | Return consistent access failures. | Protected API requests without a valid session return JSON `401`; authenticated users without permission receive JSON `403`. CSRF failures may return JSON `403` before authentication checks. Page navigation may redirect to login. |
 | SEC-06 | Protect credentials and account responses. | Use HTTPS in production; never log passwords, password hashes, session cookies, or CSRF tokens; authenticated account responses must not be cached. |
-| SEC-07 | Limit authentication abuse. | Add configurable login throttling with documented limits and recovery behavior. Test repeated failures and recovery without exposing whether an account exists. |
+| SEC-07 | Limit authentication abuse. | Configurable temporary throttling blocks a normalized username/address pair after repeated failures. Expiry and successful-login recovery are documented and tested without exposing whether an account exists. |
 | SEC-08 | Preserve migration and data integrity. | Add new migrations rather than rewriting applied migrations; verify clean installation, upgrade, repeat startup, and preservation of existing records. |
 
 ### Browser content restrictions
@@ -208,8 +216,8 @@ of a role, database column, or configuration setting.
 | 2 | Session login, current-account endpoint, logout, and built-in login screen | Implemented |
 | 3 | Endpoint authorization and role-aware controls | Implemented |
 | 4 | Authenticated booking attribution | Planned |
-| 5 | Administrator account management and session revocation | Planned |
-| 6 | Login throttling and deployment hardening | Planned |
+| 5 | Administrator account management and session revocation | Implemented |
+| 6 | Login throttling and deployment hardening | Login throttling implemented; deployment hardening remains planned |
 
 For each increment, run relevant regression tests and the required coverage checks. Changes
 to persistence must run against isolated PostgreSQL. Login UI changes require browser flow
