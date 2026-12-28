@@ -19,7 +19,9 @@ All routes require an authenticated STAFF or ADMIN session. Writes also require 
 Responses contain `booking` (the existing scheduled-booking DTO), `status`, `version`,
 `event`, `createdByUsername`, `changedByUsername` and `changedAt`. Use the version from the latest GET in each
 write. Missing bookings return 404, invalid requests 400, overlaps, cancelled booking
-changes and stale versions 409. Identical rescheduling requests return 400.
+changes and stale versions 409. Cancelled-state conflicts are distinct from room overlaps.
+Identical rescheduling requests return 400. An existing booking missing its current history snapshot
+returns a safe 500 error and cannot advance to another revision.
 
 ## Persistence and transaction boundaries
 
