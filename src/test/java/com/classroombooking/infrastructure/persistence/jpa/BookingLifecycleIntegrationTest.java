@@ -82,8 +82,8 @@ class BookingLifecycleIntegrationTest {
         assertTrue(new JdbcBookingAvailabilityRepository(connections).findOverlapping(START, START.plusHours(1))
                 .stream().noneMatch(b -> b.id().equals(original.id())));
         assertNotNull(save(roomId, START, START.plusHours(1)));
-        assertThrows(BookingDuplicateException.class, () -> lifecycle.cancel(original.id(), 1, actor));
-        assertThrows(BookingDuplicateException.class, () -> lifecycle.reschedule(original.id(), 1, secondRoomId, START, START.plusHours(1), actor));
+        assertThrows(BookingStateConflictException.class, () -> lifecycle.cancel(original.id(), 1, actor));
+        assertThrows(BookingStateConflictException.class, () -> lifecycle.reschedule(original.id(), 1, secondRoomId, START, START.plusHours(1), actor));
     }
 
     @Test void reschedulePreservesIdentityOriginalDetailsAndEverySuccessfulRevision() {
@@ -115,6 +115,28 @@ class BookingLifecycleIntegrationTest {
         assertThrows(BookingNotFoundException.class, () -> lifecycle.history(UUID.randomUUID()));
         assertEquals(original, lifecycle.get(original.id()).booking());
         assertEquals(1, lifecycle.history(original.id()).size());
+    }
+
+    @Test void missingCurrentSnapshotFailsSafelyAndDoesNotAdvanceTheBooking() {
+        var moved = lifecycle.reschedule(original.id(), 0, secondRoomId, START.plusHours(2), START.plusHours(3), actor);
+        // Corrupt only this disposable test booking; keep the earlier snapshot.
+        assertEquals(1, jdbc.update("DELETE FROM booking_history WHERE booking_id = ? AND version = ?", original.id(), 1L));
+        var error = assertThrows(com.classroombooking.application.persistence.PersistenceException.class,
+                () -> lifecycle.get(original.id()));
+        assertTrue(error.getMessage().contains("version=1"));
+        assertThrows(com.classroombooking.application.persistence.PersistenceException.class,
+                () -> lifecycle.history(original.id()));
+        assertThrows(com.classroombooking.application.persistence.PersistenceException.class,
+                () -> lifecycle.cancel(original.id(), 1, actor));
+        assertThrows(com.classroombooking.application.persistence.PersistenceException.class,
+                () -> lifecycle.reschedule(original.id(), 1, roomId, START, START.plusHours(1), actor));
+        assertEquals(moved.booking(), bookings.findById(original.id()).orElseThrow());
+        assertEquals(1L, jdbc.queryForObject("SELECT version FROM bookings WHERE booking_id = ?",
+                Long.class, original.id()));
+        assertEquals("ACTIVE", jdbc.queryForObject("SELECT status FROM bookings WHERE booking_id = ?",
+                String.class, original.id()));
+        assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM booking_history WHERE booking_id = ?",
+                Long.class, original.id()));
     }
 
     @Test void transactionRollbackRestoresBookingAndDiscardsHistorySnapshot() {
