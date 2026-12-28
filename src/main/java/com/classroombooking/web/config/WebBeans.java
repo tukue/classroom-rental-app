@@ -2,12 +2,14 @@ package com.classroombooking.web.config;
 
 import com.classroombooking.application.booking.BookingScheduleService;
 import com.classroombooking.application.booking.BookingService;
+import com.classroombooking.application.booking.BookingLifecycleService;
 import com.classroombooking.application.classroom.ClassroomService;
 import com.classroombooking.application.customer.CustomerService;
 import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
 import com.classroombooking.application.roomsearch.RoomSearchService;
 import com.classroombooking.domain.repository.BookingAvailabilityRepository;
 import com.classroombooking.domain.repository.BookingRepository;
+import com.classroombooking.domain.repository.BookingLifecycleRepository;
 import com.classroombooking.domain.repository.BookingScheduleRepository;
 import com.classroombooking.domain.repository.BookingUserRepository;
 import com.classroombooking.domain.repository.ClassroomRepository;
@@ -17,6 +19,7 @@ import com.classroombooking.infrastructure.database.ConnectionFactory;
 import com.classroombooking.infrastructure.database.DatabaseInitializer;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingAvailabilityRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingLifecycleRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingScheduleRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingUserRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaClassroomRepository;
@@ -45,6 +48,7 @@ import org.springframework.boot.autoconfigure.domain.EntityScan;
 @EntityScan("com.classroombooking.infrastructure.persistence.jpa")
 @Import({JpaBookingAvailabilityRepository.class, JpaBookingRepository.class,
         JpaBookingScheduleRepository.class, JpaBookingUserRepository.class,
+        JpaBookingLifecycleRepository.class,
         JpaClassroomRepository.class, JpaCustomerRepository.class, JpaEquipmentRepository.class})
 public class WebBeans {
 
@@ -116,6 +120,12 @@ public class WebBeans {
     RoomSearchService roomSearchService(ClassroomRepository classroomRepository,
                                         BookingAvailabilityRepository availabilityRepository) {
         return new RoomSearchService(classroomRepository, availabilityRepository);
+    }
+
+    @Bean
+    BookingLifecycleService bookingLifecycleService(
+            BookingLifecycleRepository repository, Clock bookingClock) {
+        return new BookingLifecycleService(repository, bookingClock);
     }
 
     @Bean

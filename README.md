@@ -472,3 +472,8 @@ The detailed implementation diagrams, including services, repository abstraction
 ## Git workflow
 
 Implement one feature at a time on a short-lived branch from `main`. Keep commits small and focused, with messages that explain the change. After review and verification, merge the completed feature branch back into `main`. See the [implementation plan](docs/implementation-plan.md) for the planned feature sequence.
+
+Authenticated staff and administrators can cancel and reschedule bookings while preserving
+history. Cancellation retains the booking and releases its slot; rescheduling checks overlaps
+and requires the latest booking version. See [the booking lifecycle API](docs/booking-lifecycle.md)
+for routes, request formats and migration details.

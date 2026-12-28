@@ -166,6 +166,13 @@ class SchemaMigrationRunnerIntegrationTest {
             // Recreate the deployed V2 state: customer numbers exist; accounts do not yet exist.
             try (Connection connection = schemaConnections(schema).openConnection();
                  Statement statement = connection.createStatement()) {
+                statement.execute("DROP TRIGGER bookings_history ON bookings");
+                statement.execute("DROP FUNCTION record_booking_history()");
+                statement.execute("DROP TABLE booking_history");
+                statement.execute("ALTER TABLE bookings DROP CONSTRAINT bookings_active_no_overlap");
+                statement.execute("ALTER TABLE bookings ADD CONSTRAINT bookings_classroom_id_tstzrange_excl EXCLUDE USING gist (classroom_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&)");
+                statement.execute("ALTER TABLE bookings DROP COLUMN status, DROP COLUMN version, DROP COLUMN changed_by_username");
+                statement.execute("DELETE FROM schema_migrations WHERE version = 6");
                 statement.execute("ALTER TABLE bookings DROP COLUMN created_by_username");
                 statement.execute("DELETE FROM schema_migrations WHERE version = 5");
                 statement.execute("ALTER TABLE classrooms DROP COLUMN version");

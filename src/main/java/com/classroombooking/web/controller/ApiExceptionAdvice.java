@@ -88,6 +88,12 @@ public class ApiExceptionAdvice {
         return new ErrorResponse(exception.getMessage());
     }
 
+    @ExceptionHandler(com.classroombooking.application.booking.BookingNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse bookingNotFound(com.classroombooking.application.booking.BookingNotFoundException exception) {
+        return new ErrorResponse(exception.getMessage());
+    }
+
     @ExceptionHandler(ClassroomNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ErrorResponse classroomNotFound(ClassroomNotFoundException exception) {
