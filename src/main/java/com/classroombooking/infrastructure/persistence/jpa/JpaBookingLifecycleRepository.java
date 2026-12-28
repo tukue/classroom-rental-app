@@ -2,6 +2,7 @@ package com.classroombooking.infrastructure.persistence.jpa;
 
 import com.classroombooking.application.booking.BookingDuplicateException;
 import com.classroombooking.application.booking.BookingNotFoundException;
+import com.classroombooking.application.booking.BookingStateConflictException;
 import com.classroombooking.application.classroom.ClassroomNotFoundException;
 import com.classroombooking.application.persistence.ConcurrentUpdateException;
 import com.classroombooking.application.persistence.PersistenceException;
@@ -28,23 +29,29 @@ public class JpaBookingLifecycleRepository implements BookingLifecycleRepository
     @Override
     @Transactional(readOnly = true)
     public List<BookingRevision> history(UUID id) {
+        // Read the current version before the history query, so a concurrent commit
+        // can only add newer snapshots rather than cause a false missing-history error.
+        BookingEntity current = entityManager.find(BookingEntity.class, id);
         List<BookingRevision> result = entityManager.createQuery(
                 "select h from BookingHistoryEntity h where h.id = :id order by h.version", BookingHistoryEntity.class)
                 .setParameter("id", id).getResultList().stream().map(BookingHistoryEntity::revision).toList();
+        if (current != null && result.stream().noneMatch(revision -> revision.version() == current.version)) {
+            throw missingSnapshot(id, current.version);
+        }
         if (result.isEmpty()) throw new BookingNotFoundException();
         return result;
     }
 
-    // Declare expected validation exceptions so Spring preserves them instead of translating
-    // IllegalArgumentException subclasses into data-access failures.
     @Override
     @Transactional
-    public BookingRevision cancel(UUID id, long version, String actor) throws BookingDuplicateException {
+    public BookingRevision cancel(UUID id, long version, String actor) {
         BookingEntity booking = editable(id, version);
         booking.cancel(actor);
         return flush(booking);
     }
 
+    // Declare expected validation exceptions so Spring preserves them instead of translating
+    // IllegalArgumentException subclasses into data-access failures.
     @Override
     @Transactional
     public BookingRevision reschedule(UUID id, long version, UUID room, OffsetDateTime start,
@@ -76,14 +83,15 @@ public class JpaBookingLifecycleRepository implements BookingLifecycleRepository
     private BookingEntity editable(UUID id, long version) {
         BookingEntity booking = required(id);
         if (booking.version != version) throw new ConcurrentUpdateException();
-        if (!"ACTIVE".equals(booking.status)) throw new BookingDuplicateException("Cancelled bookings cannot be changed.");
+        if (!"ACTIVE".equals(booking.status)) throw new BookingStateConflictException();
+        // Do not advance a booking with a missing current audit snapshot.
+        snapshot(id, version);
         return booking;
     }
 
     private BookingRevision flush(BookingEntity booking) {
         try {
             entityManager.flush();
-            return snapshot(booking.id, booking.version);
         } catch (RuntimeException failure) {
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                 if (cause instanceof OptimisticLockException
@@ -97,9 +105,16 @@ public class JpaBookingLifecycleRepository implements BookingLifecycleRepository
             }
             throw new PersistenceException("Unable to change the booking.", failure);
         }
+        return snapshot(booking.id, booking.version);
     }
 
     private BookingRevision snapshot(UUID id, long version) {
-        return entityManager.find(BookingHistoryEntity.class, new BookingHistoryEntity.Key(id, version)).revision();
+        BookingHistoryEntity history = entityManager.find(BookingHistoryEntity.class, new BookingHistoryEntity.Key(id, version));
+        if (history == null) throw missingSnapshot(id, version);
+        return history.revision();
+    }
+
+    private static PersistenceException missingSnapshot(UUID id, long version) {
+        return new PersistenceException("Booking history snapshot missing for id=" + id + " version=" + version + ".", null);
     }
 }
