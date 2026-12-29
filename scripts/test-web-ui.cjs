@@ -165,9 +165,24 @@ async function run() {
   await nav('classrooms');
   await waitText('#r-list', 'Training Room 01');
   await waitText('#r-equipment-hint', 'WHITEBOARD');
+  assert.equal(await evaluate(() => document.querySelector('#equipment-admin').hidden), false);
+  await fill('#eq-name', 'Video conferencing');
+  await click('#eq-submit');
+  await waitText('#eq-msg', 'VIDEO CONFERENCING added');
+  await waitText('#r-equipment-hint', 'VIDEO CONFERENCING');
+  await waitText('#s-equipment-hint', 'VIDEO CONFERENCING');
+  assert.equal(await evaluate(() => [...document.querySelectorAll('#equipment-options option')]
+    .some(option => option.value === 'VIDEO CONFERENCING')), true);
+  await fill('#eq-name', 'video conferencing');
+  await click('#eq-submit');
+  await waitText('#eq-msg', 'already exists');
+  assert.equal(await evaluate(() => document.querySelector('#eq-name').value), 'video conferencing');
+  assert.equal(await evaluate(() => document.activeElement.id), 'eq-msg');
+  console.log('PASS admin equipment creation, duplicate recovery, and refreshed suggestions');
+
   await fill('#r-name', 'Training Room 21');
   await fill('#r-cap', '16');
-  await fill('#r-eq', 'PROJECTOR, WHITEBOARD');
+  await fill('#r-eq', 'PROJECTOR, WHITEBOARD, VIDEO CONFERENCING');
   await fill('#r-acc', 'true');
   await click('#r-submit');
   await waitText('#r-list', 'Training Room 21');
@@ -350,6 +365,7 @@ async function run() {
   await nav('classrooms');
   await waitText('#r-list', 'Training Room 01');
   assert.equal(await evaluate(() => document.querySelector('#classroom-admin').hidden), true);
+  assert.equal(await evaluate(() => document.querySelector('#equipment-admin').hidden), true);
   assert.equal(await evaluate(() => getComputedStyle(document.querySelector('#classroom-admin')).display), 'none');
   assert.equal(await evaluate(() => document.querySelectorAll('#r-list [onclick^="editClassroom"], #r-list [onclick^="deleteClassroom"]').length), 0);
   const denied = await evaluate(async () => {
@@ -361,10 +377,11 @@ async function run() {
       const path = '/api/classrooms' + (method === 'POST' ? '' : '/' + before[0].id);
       statuses.push((await fetch(path, {method, headers:{'Content-Type':'application/json', [csrf.headerName]:csrf.token}, body})).status);
     }
+    const equipmentStatus = (await fetch('/api/equipment', {method:'POST', headers:{'Content-Type':'application/json', [csrf.headerName]:csrf.token}, body:JSON.stringify({name:'Denied staff equipment'})})).status;
     const after = await fetch('/api/classrooms').then(r => r.json());
-    return {statuses, unchanged: JSON.stringify(before) === JSON.stringify(after)};
+    return {statuses, equipmentStatus, unchanged: JSON.stringify(before) === JSON.stringify(after)};
   });
-  assert.deepEqual(denied, {statuses:[403,403,403], unchanged:true});
+  assert.deepEqual(denied, {statuses:[403,403,403], equipmentStatus:403, unchanged:true});
   await nav('customers');
   await fill('#c-name', 'Casey');
   await fill('#c-email', 'casey@example.test');

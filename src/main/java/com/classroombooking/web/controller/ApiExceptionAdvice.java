@@ -65,6 +65,12 @@ public class ApiExceptionAdvice {
         return new ErrorResponse(exception.getName() + " has an invalid value.");
     }
 
+    @ExceptionHandler(com.classroombooking.application.equipment.EquipmentAlreadyExistsException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse equipmentConflict(com.classroombooking.application.equipment.EquipmentAlreadyExistsException exception) {
+        return new ErrorResponse(exception.getMessage());
+    }
+
     @ExceptionHandler(BookingDuplicateException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse conflict(BookingDuplicateException exception) {

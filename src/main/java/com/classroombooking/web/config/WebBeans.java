@@ -5,6 +5,7 @@ import com.classroombooking.application.booking.BookingService;
 import com.classroombooking.application.booking.BookingLifecycleService;
 import com.classroombooking.application.classroom.ClassroomService;
 import com.classroombooking.application.customer.CustomerService;
+import com.classroombooking.application.equipment.EquipmentCatalogService;
 import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
 import com.classroombooking.application.roomsearch.RoomSearchService;
 import com.classroombooking.domain.repository.BookingAvailabilityRepository;
@@ -15,6 +16,7 @@ import com.classroombooking.domain.repository.BookingUserRepository;
 import com.classroombooking.domain.repository.ClassroomRepository;
 import com.classroombooking.domain.repository.CustomerRepository;
 import com.classroombooking.domain.repository.EquipmentRepository;
+import com.classroombooking.domain.repository.EquipmentCatalogRepository;
 import com.classroombooking.infrastructure.database.ConnectionFactory;
 import com.classroombooking.infrastructure.database.DatabaseInitializer;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingAvailabilityRepository;
@@ -25,6 +27,7 @@ import com.classroombooking.infrastructure.persistence.jpa.JpaBookingUserReposit
 import com.classroombooking.infrastructure.persistence.jpa.JpaClassroomRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaCustomerRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaEquipmentRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaEquipmentCatalogRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.sql.SQLException;
@@ -49,7 +52,7 @@ import org.springframework.boot.autoconfigure.domain.EntityScan;
 @Import({JpaBookingAvailabilityRepository.class, JpaBookingRepository.class,
         JpaBookingScheduleRepository.class, JpaBookingUserRepository.class,
         JpaBookingLifecycleRepository.class,
-        JpaClassroomRepository.class, JpaCustomerRepository.class, JpaEquipmentRepository.class})
+        JpaClassroomRepository.class, JpaCustomerRepository.class, JpaEquipmentRepository.class, JpaEquipmentCatalogRepository.class})
 public class WebBeans {
 
     /** Schema migrations must complete before Hibernate validates the database schema. */
@@ -109,6 +112,11 @@ public class WebBeans {
     ClassroomService classroomService(ClassroomRepository classroomRepository,
                                      EquipmentRepository equipmentRepository) {
         return new ClassroomService(classroomRepository, equipmentRepository);
+    }
+
+    @Bean
+    EquipmentCatalogService equipmentCatalogService(EquipmentCatalogRepository catalog) {
+        return new EquipmentCatalogService(catalog);
     }
 
     @Bean

@@ -490,3 +490,107 @@ test('a rejected past search clears a previously selected future room', async ()
   await app.context.createBooking();
   assert.equal(app.calls.filter(c => c.url === '/api/bookings').length, 0);
 });
+
+test('admin adds an equipment type, refreshes both suggestion fields, and retains classroom input', async () => {
+  let saved = false;
+  const app = await setup({onRequest: async (url, options) => {
+    if (url !== '/api/equipment') return;
+    if (options.method === 'POST') {
+      assert.deepEqual(JSON.parse(options.body), {name:'Video conferencing'});
+      assert.equal(options.headers['X-CSRF-TOKEN'], 'test-csrf');
+      saved = true;
+      return {ok:true, status:201, json:async () => ({id:'video', name:'VIDEO CONFERENCING'})};
+    }
+    return {ok:true, status:200, json:async () => saved ? [{id:'video', name:'VIDEO CONFERENCING'}] : []};
+  }});
+  assert.equal(app.element('equipment-admin').hidden, false);
+  app.element('r-name').value = 'Room in progress';
+  app.element('s-eq').value = 'PROJECTOR';
+  app.element('eq-name').value = '  Video conferencing  ';
+  await app.context.createEquipment();
+  assert.match(app.element('equipment-options').innerHTML, /VIDEO CONFERENCING/);
+  assert.match(app.element('r-equipment-hint').textContent, /VIDEO CONFERENCING/);
+  assert.match(app.element('s-equipment-hint').textContent, /VIDEO CONFERENCING/);
+  assert.match(app.element('eq-msg').textContent, /added/);
+  assert.equal(app.element('eq-name').value, '');
+  assert.equal(app.element('r-name').value, 'Room in progress');
+  assert.equal(app.element('s-eq').value, 'PROJECTOR');
+  assert.equal(app.element('eq-submit').disabled, false);
+});
+
+test('equipment creation blocks duplicate submissions and retains the name on conflict', async () => {
+  let complete;
+  const waiting = new Promise(resolve => { complete = resolve; });
+  const app = await setup({onRequest: (url, options) => url === '/api/equipment' && options.method === 'POST' ? waiting : undefined});
+  app.element('eq-name').value = 'Camera';
+  const first = app.context.createEquipment();
+  await app.context.createEquipment();
+  await tick();
+  assert.equal(app.calls.filter(c => c.url === '/api/equipment' && c.options.method === 'POST').length, 1);
+  complete({ok:false, status:409, json:async () => ({error:'That equipment already exists.'})});
+  await first;
+  assert.equal(app.element('eq-name').value, 'Camera');
+  assert.equal(app.element('eq-submit').disabled, false);
+  assert.match(app.element('eq-msg').textContent, /already exists/);
+});
+
+test('saved equipment remains successful and selectable if catalog refresh fails', async () => {
+  let saved = false;
+  const app = await setup({onRequest: (url, options) => {
+    if (url !== '/api/equipment') return;
+    if (options.method === 'POST') {
+      saved = true;
+      return {ok:true, status:201, json:async () => ({id:'camera', name:'CAMERA'})};
+    }
+    if (saved) return {ok:false, status:500, json:async () => ({error:'Unavailable'})};
+  }});
+  app.element('eq-name').value = 'Camera';
+  await app.context.createEquipment();
+  assert.match(app.element('equipment-options').innerHTML, /CAMERA/);
+  assert.match(app.element('eq-msg').textContent, /added.*Reload equipment/);
+  assert.equal(app.element('eq-name').value, '');
+  assert.equal(app.element('equipment-retry').hidden, false);
+});
+
+test('staff cannot see or submit equipment creation', async () => {
+  const app = await setup({roles:['STAFF']});
+  assert.equal(app.element('equipment-admin').hidden, true);
+  app.element('eq-name').value = 'Camera';
+  await app.context.createEquipment();
+  assert.equal(app.calls.filter(c => c.url === '/api/equipment' && c.options.method === 'POST').length, 0);
+});
+
+test('stale catalog responses cannot overwrite a newly created equipment suggestion', async () => {
+  let complete;
+  let gets = 0;
+  const waiting = new Promise(resolve => { complete = resolve; });
+  const app = await setup({onRequest: (url, options) => {
+    if (url !== '/api/equipment') return;
+    if (options.method === 'POST') return {ok:true, status:201, json:async () => ({id:'camera', name:'CAMERA'})};
+    gets++;
+    if (gets === 2) return waiting;
+    return {ok:true, status:200, json:async () => gets > 2 ? [{id:'camera', name:'CAMERA'}] : []};
+  }});
+  const old = app.context.loadEquipmentCatalog();
+  app.element('eq-name').value = 'Camera';
+  await app.context.createEquipment();
+  complete({ok:true, status:200, json:async () => []});
+  await old;
+  assert.match(app.element('equipment-options').innerHTML, /CAMERA/);
+});
+
+test('staff opening room search sees equipment added since the initial catalog load', async () => {
+  let gets = 0;
+  const app = await setup({roles:['STAFF'], onRequest: (url, options) => {
+    if (url === '/api/equipment' && options.method !== 'POST') {
+      gets++;
+      return {ok:true, status:200, json:async () => gets === 1 ? [] : [{id:'camera', name:'CAMERA'}]};
+    }
+  }});
+  assert.doesNotMatch(app.element('equipment-options').innerHTML, /CAMERA/);
+  app.context.activateTab('search');
+  await tick();
+  assert.match(app.element('equipment-options').innerHTML, /CAMERA/);
+  assert.match(app.element('s-equipment-hint').textContent, /CAMERA/);
+  assert.equal(app.element('equipment-admin').hidden, true);
+});

@@ -52,6 +52,16 @@
 </section>
 
 <section id="classrooms" class="tab">
+  <div class="card" id="equipment-admin" hidden>
+    <h2>Add equipment type</h2>
+    <p class="muted">Add a type to the catalog, then assign it to the classrooms that have it.</p>
+    <form id="equipment-form" onsubmit="event.preventDefault(); createEquipment()">
+      <label for="eq-name">Equipment name</label>
+      <input id="eq-name" required maxlength="100" placeholder="Video conferencing">
+      <button id="eq-submit" class="action" type="submit">Add equipment</button>
+    </form>
+    <div id="eq-msg" class="msg" role="status" aria-live="polite" tabindex="-1"></div>
+  </div>
   <div class="card" id="classroom-admin" hidden>
     <h2 id="r-heading">Create classroom</h2>
     <form id="classroom-form" onsubmit="event.preventDefault(); createClassroom()">

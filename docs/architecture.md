@@ -266,3 +266,8 @@ versions. PostgreSQL records history snapshots in the same transaction, includin
 inserts. Cancelled bookings remain stored and release their time slots in both adapters.
 See [booking cancellation, rescheduling and history](booking-lifecycle.md) for API, schema,
 concurrency, migration and verification details.
+
+Equipment catalog creation follows controller → application service → dedicated domain write
+port → JPA adapter. The adapter owns a transaction-scoped PostgreSQL advisory lock covering
+case-insensitive duplicate detection and insertion. Existing catalog reads and console JDBC
+wiring are preserved. See [equipment catalog management](equipment-catalog.md).

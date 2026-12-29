@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Checks real endpoint mappings through the production authorization and CSRF filters. */
 @WebMvcTest({CustomerController.class, ClassroomController.class, RoomSearchController.class,
-        BookingController.class, BookingLifecycleController.class, BookingScheduleController.class, SessionController.class, AdminAccountController.class})
+        BookingController.class, EquipmentCatalogController.class, BookingLifecycleController.class, BookingScheduleController.class, SessionController.class, AdminAccountController.class})
 @Import({WebSecurityConfig.class, AccountConfig.class})
 class EndpointAuthorizationTest {
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -56,6 +56,7 @@ class EndpointAuthorizationTest {
     @Autowired MockMvc mvc;
     @MockitoBean CustomerService customers;
     @MockitoBean ClassroomService classrooms;
+    @MockitoBean com.classroombooking.application.equipment.EquipmentCatalogService equipment;
     @MockitoBean RoomSearchService search;
     @MockitoBean RoomRequirementsFactory requirements;
     @MockitoBean BookingService bookings;
@@ -88,6 +89,7 @@ class EndpointAuthorizationTest {
                 new Endpoint("DELETE", "/api/customers/" + ID, "", true, 204),
                 new Endpoint("GET", "/api/classrooms", "", false, 200),
                 new Endpoint("GET", "/api/equipment", "", false, 200),
+                new Endpoint("POST", "/api/equipment", "{\"name\":\"Camera\"}", true, 201),
                 new Endpoint("GET", "/api/rooms/search?minCapacity=1&startsAt=2027-01-04T09:00:00Z&endsAt=2027-01-04T10:00:00Z", "", false, 200),
                 new Endpoint("POST", "/api/bookings", BOOKING, false, 201),
                 new Endpoint("GET", "/api/bookings/upcoming", "", false, 200),
@@ -120,6 +122,7 @@ class EndpointAuthorizationTest {
         when(lifecycle.history(ID)).thenReturn(List.of(revision));
         when(lifecycle.cancel(eq(ID), eq(0L), anyString())).thenReturn(revision);
         when(lifecycle.reschedule(eq(ID), eq(0L), eq(ID), any(), any(), anyString())).thenReturn(revision);
+        when(equipment.create("Camera")).thenReturn(new Equipment(ID, "CAMERA"));
         Classroom room = new Classroom(ID, "Room A", 10, Set.of(), false);
         AccountStore.StaffAccount staffAccount = new AccountStore.StaffAccount(
                 "staff@example.test", "STAFF", true, OffsetDateTime.parse("2026-12-01T00:00:00Z"));
@@ -170,7 +173,7 @@ class EndpointAuthorizationTest {
 
     @ParameterizedTest
     @CsvSource({"GET,/api/unknown", "POST,/api/accounts", "GET,/api/accounts", "PUT,/api/customers",
-            "POST,/api/equipment", "POST,/api/rooms/search", "PATCH,/api/classrooms/1",
+            "POST,/api/rooms/search", "PATCH,/api/classrooms/1",
             "GET,/api/classrooms/1", "DELETE,/api/classrooms/1/extra", "POST,/app.js", "HEAD,/api/customers"})
     void evenAdministratorsCannotUseUnlistedRoutesOrMethods(String method, String path) throws Exception {
         mvc.perform(request(HttpMethod.valueOf(method), path).with(user("admin").roles("ADMIN"))
@@ -233,7 +236,14 @@ class EndpointAuthorizationTest {
         noBusinessCalls();
     }
 
+    @Test void equipmentCreationRequiresCsrf() throws Exception {
+        mvc.perform(post("/api/equipment").with(user("admin").roles("ADMIN"))
+                .contentType("application/json").content("{\"name\":\"Camera\"}"))
+                .andExpect(status().isForbidden());
+        noBusinessCalls();
+    }
+
     private void noBusinessCalls() {
-        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules, accountManagement, lifecycle);
+        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules, accountManagement, lifecycle, equipment);
     }
 }
