@@ -93,7 +93,10 @@ class BookingAttributionIntegrationTest {
     void upgradeFromV3PreservesHistoricalBookingAndContactWithoutInventingCreator() throws Exception {
         Booking historical = booking(null);
         try (Connection connection = connections.openConnection(); Statement sql = connection.createStatement()) {
-            sql.execute("DROP TRIGGER bookings_history ON bookings");
+            sql.execute("DROP TABLE booking_series_occurrences");
+                sql.execute("DROP TABLE booking_series");
+                sql.execute("DELETE FROM schema_migrations WHERE version = 7");
+                sql.execute("DROP TRIGGER bookings_history ON bookings");
                 sql.execute("DROP FUNCTION record_booking_history()");
                 sql.execute("DROP TABLE booking_history");
                 sql.execute("ALTER TABLE bookings DROP CONSTRAINT bookings_active_no_overlap");

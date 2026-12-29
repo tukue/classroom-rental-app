@@ -374,7 +374,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-08): **202 tests run, 201 passed, 1 opt-in connection test skipped; coverage check passed** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
+Latest full verification (2026-12-29): **432 tests run, 430 passed, 2 opt-in connection tests skipped; 93.27% line coverage (92% gate passed)** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 
@@ -487,3 +487,7 @@ Authenticated staff and administrators can cancel and reschedule bookings while 
 history. Cancellation retains the booking and releases its slot; rescheduling checks overlaps
 and requires the latest booking version. See [the booking lifecycle API](docs/booking-lifecycle.md)
 for routes, request formats and migration details.
+
+Recurring daily, weekly and monthly bookings are available through the staff/admin series API.
+See [recurring bookings](docs/recurring-bookings.md) for payloads, calendar rules, atomic conflict
+handling, and individual or future-series cancellation.

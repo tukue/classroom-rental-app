@@ -20,9 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class JpaBookingRepository implements BookingRepository {
     @PersistenceContext private EntityManager entityManager;
 
+    // Preserve this expected conflict through Spring persistence exception translation.
     @Override
     @Transactional
-    public Booking save(Booking booking, BookingUser bookingUser) {
+    public Booking save(Booking booking, BookingUser bookingUser) throws BookingDuplicateException {
         try {
             // Serialize booking writes per classroom. The exclusion constraint remains a final
             // database-level guard, while this lock makes the overlap check race-free.

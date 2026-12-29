@@ -1,0 +1,55 @@
+# Recurring bookings
+
+A series groups up to 366 reservations under a stored daily, weekly or monthly rule.
+Each occurrence remains a normal booking with the existing conflict constraint, optimistic
+version, operator attribution and audit history. Console JDBC adapters remain unchanged.
+
+## API
+
+Staff and admins may use these session-authenticated endpoints; writes require CSRF:
+
+- `POST /api/booking-series`: `{ "booking": <existing create-booking payload>, "recurrence": { "frequency": "WEEKLY", "count": 12, "timeZone": "Europe/Stockholm" } }`.
+  Returns 201 with `id`, `recurrence`, and ordered `bookingIds`.
+- `GET /api/booking-series/{id}` returns the rule and occurrence IDs, including cancelled occurrences.
+- `POST /api/booking-series/{id}/cancel-future`: `{ "from": "2027-01-04T09:00:00+01:00" }`.
+  Cancels active occurrences starting at or after the inclusive cutoff and returns `cancelled`.
+  The cutoff must not be in the past. Repeating the operation returns zero if nothing remains.
+- Cancel one occurrence using the existing `POST /api/bookings/{bookingId}/cancel` with its current `version`.
+  Existing booking retrieval and history endpoints provide current status and audit snapshots.
+
+Rules include the first supplied booking in the count. Calendar steps preserve local start time
+in the named zone; duration is elapsed time. Monthly rules skip invalid dates (January 31
+continues March 31). DST gaps reject the entire request; ambiguous times prefer the initial
+offset when valid, otherwise the first valid offset. Occurrences may touch but must not overlap.
+
+## Persistence and transactions
+
+Migration V7 adds immutable series metadata and ordered occurrence links with foreign keys
+and unique membership. Apply through the existing migration runner before Hibernate validation.
+No existing bookings require backfill. Deploy the application and migration together.
+
+The Spring application service transaction encloses all booking creation calls, identity inserts,
+audit triggers, and series membership writes. Each booking uses the existing classroom write lock
+and active-booking exclusion constraint. A conflict at any position rolls everything back and
+returns 409. Concurrent series and single bookings share these safeguards.
+
+Future cancellation is a single transaction using the existing lifecycle repository, version checks,
+and audit snapshots. A concurrent occurrence change can return 409 and rolls back all cancellations;
+reload and retry. The selection uses current occurrence times, including individually rescheduled
+occurrences. Past or already cancelled bookings are preserved. No new mutable entity is introduced.
+
+## Verification
+
+Recurrence tests cover DST, month ends, leap years, bounds and overlapping occurrences.
+Authorization tests cover all series routes, roles and CSRF. PostgreSQL tests verify rollback,
+identity/history atomicity, cancellation, membership, and concurrent conflict handling.
+Run `bash scripts/verify-db.sh`, `node scripts/test-web-booking.cjs`, and
+`bash scripts/verify-web-ui.sh`; Maven verify enforces 92% line coverage.
+
+Verification on 2026-12-29: `bash scripts/verify-db.sh` passed with 432 tests
+(430 passed, two opt-in connection checks skipped), 93.27% overall line coverage,
+and 100% line coverage for the new recurrence and series classes.
+`node scripts/test-web-booking.cjs` passed all 38 tests. The browser workflow was
+attempted using the installed Playwright Chromium via `WEB_BROWSER_BIN`; application
+build/startup succeeded, but Chromium could not launch because `libnspr4.so` is missing.
+The browser check must pass in a provisioned environment before opening a PR.

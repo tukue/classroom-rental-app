@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Checks real endpoint mappings through the production authorization and CSRF filters. */
 @WebMvcTest({CustomerController.class, ClassroomController.class, RoomSearchController.class,
-        BookingController.class, BookingLifecycleController.class, BookingScheduleController.class, SessionController.class, AdminAccountController.class})
+        BookingController.class, BookingSeriesController.class, BookingLifecycleController.class, BookingScheduleController.class, SessionController.class, AdminAccountController.class})
 @Import({WebSecurityConfig.class, AccountConfig.class})
 class EndpointAuthorizationTest {
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -59,6 +59,7 @@ class EndpointAuthorizationTest {
     @MockitoBean RoomSearchService search;
     @MockitoBean RoomRequirementsFactory requirements;
     @MockitoBean BookingService bookings;
+    @MockitoBean com.classroombooking.application.booking.BookingSeriesService series;
     @MockitoBean com.classroombooking.application.booking.BookingLifecycleService lifecycle;
     @MockitoBean BookingScheduleService schedules;
     @MockitoBean UserDetailsService accounts;
@@ -90,6 +91,11 @@ class EndpointAuthorizationTest {
                 new Endpoint("GET", "/api/equipment", "", false, 200),
                 new Endpoint("GET", "/api/rooms/search?minCapacity=1&startsAt=2027-01-04T09:00:00Z&endsAt=2027-01-04T10:00:00Z", "", false, 200),
                 new Endpoint("POST", "/api/bookings", BOOKING, false, 201),
+                new Endpoint("POST", "/api/booking-series", "{\"booking\":" + BOOKING
+                        + ",\"recurrence\":{\"frequency\":\"DAILY\",\"count\":3,\"timeZone\":\"UTC\"}}", false, 201),
+                new Endpoint("GET", "/api/booking-series/" + ID, "", false, 200),
+                new Endpoint("POST", "/api/booking-series/" + ID + "/cancel-future",
+                        "{\"from\":\"2027-01-04T09:00:00Z\"}", false, 200),
                 new Endpoint("GET", "/api/bookings/upcoming", "", false, 200),
                 new Endpoint("GET", "/api/bookings/" + ID, "", false, 200),
                 new Endpoint("GET", "/api/bookings/" + ID + "/history", "", false, 200),
@@ -233,7 +239,16 @@ class EndpointAuthorizationTest {
         noBusinessCalls();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/booking-series", "/api/booking-series/00000000-0000-0000-0000-000000000001/cancel-future"})
+    void seriesWritesRequireCsrf(String path) throws Exception {
+        mvc.perform(post(path).with(user("staff").roles("STAFF"))
+                .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        noBusinessCalls();
+    }
+
     private void noBusinessCalls() {
-        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules, accountManagement, lifecycle);
+        verifyNoInteractions(customers, classrooms, search, requirements, bookings, schedules, accountManagement, lifecycle, series);
     }
 }
