@@ -374,7 +374,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-29): **432 tests run, 430 passed, 2 opt-in connection tests skipped; 93.27% line coverage (92% gate passed)** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
+Latest full verification (2026-12-29): **434 tests run, 432 passed, 2 opt-in connection tests skipped; 93.24% line coverage (92% gate passed)** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 

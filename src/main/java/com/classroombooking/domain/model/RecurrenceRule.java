@@ -25,7 +25,12 @@ public record RecurrenceRule(Frequency frequency, int count, String timeZone) {
         LocalDateTime first = start.atZoneSameInstant(zone).toLocalDateTime();
         Duration duration = Duration.between(start.toInstant(), end.toInstant());
         List<Occurrence> result = new ArrayList<>();
+        // A valid day exists in at least one of every two consecutive months.
+        int maxSteps = frequency == Frequency.MONTHLY ? count * 2 : count;
         for (int step = 0; result.size() < count; step++) {
+            if (step >= maxSteps) {
+                throw new IllegalArgumentException("Could not expand all occurrences within the calendar limit.");
+            }
             LocalDateTime local = switch (frequency) {
                 case DAILY -> first.plusDays(step);
                 case WEEKLY -> first.plusWeeks(step);

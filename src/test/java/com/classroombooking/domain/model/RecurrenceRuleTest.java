@@ -2,6 +2,7 @@ package com.classroombooking.domain.model;
 
 import java.time.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import static org.junit.jupiter.api.Assertions.*;
 import static com.classroombooking.domain.model.RecurrenceRule.Frequency.*;
 
@@ -25,6 +26,25 @@ class RecurrenceRuleTest {
         assertEquals(3, months.get(1).startsAt().getMonthValue());
         assertEquals(5, months.get(2).startsAt().getMonthValue());
         assertEquals(29, expand(MONTHLY, 2, "2028-01-29T09:00:00+01:00").get(1).startsAt().getDayOfMonth());
+    }
+
+    @Test @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void january31WithOneOccurrenceReturnsTheOriginalBooking() {
+        var start = OffsetDateTime.parse("2027-01-31T09:00:00Z");
+        var occurrences = new RecurrenceRule(MONTHLY, 1, "UTC").expand(start, start.plusHours(1));
+        assertEquals(java.util.List.of(new RecurrenceRule.Occurrence(start, start.plusHours(1))), occurrences);
+    }
+
+    @Test @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void maximumMonthlySeriesSkipsMoreThanTwelveMonthsAndStillCompletes() {
+        var start = OffsetDateTime.parse("2027-01-31T09:00:00Z");
+        var occurrences = new RecurrenceRule(MONTHLY, 366, "UTC").expand(start, start.plusHours(1));
+        assertEquals(366, occurrences.size());
+        assertEquals(OffsetDateTime.parse("2079-03-31T09:00:00Z"), occurrences.getLast().startsAt());
+        assertTrue(occurrences.stream().allMatch(o -> o.startsAt().getDayOfMonth() == 31));
+        for (int i = 1; i < occurrences.size(); i++) {
+            assertTrue(occurrences.get(i).startsAt().isAfter(occurrences.get(i - 1).startsAt()));
+        }
     }
 
     @Test void rejectsInvalidRulesAndTimes() {

@@ -21,6 +21,10 @@ Rules include the first supplied booking in the count. Calendar steps preserve l
 in the named zone; duration is elapsed time. Monthly rules skip invalid dates (January 31
 continues March 31). DST gaps reject the entire request; ambiguous times prefer the initial
 offset when valid, otherwise the first valid offset. Occurrences may touch but must not overlap.
+Expansion has a defensive calendar-step limit: twice the occurrence count for monthly
+rules, and the occurrence count for daily and weekly rules. A valid day of the month
+exists in at least one of every two consecutive months, so this bound allows all
+supported monthly series while preventing indefinite iteration if that invariant changes.
 
 ## Persistence and transactions
 
@@ -41,14 +45,16 @@ occurrences. Past or already cancelled bookings are preserved. No new mutable en
 ## Verification
 
 Recurrence tests cover DST, month ends, leap years, bounds and overlapping occurrences.
+Timeout-protected regressions cover January 31 with one occurrence and the maximum
+366-occurrence monthly series, which must skip more than twelve invalid months.
 Authorization tests cover all series routes, roles and CSRF. PostgreSQL tests verify rollback,
 identity/history atomicity, cancellation, membership, and concurrent conflict handling.
 Run `bash scripts/verify-db.sh`, `node scripts/test-web-booking.cjs`, and
 `bash scripts/verify-web-ui.sh`; Maven verify enforces 92% line coverage.
 
-Verification on 2026-12-29: `bash scripts/verify-db.sh` passed with 432 tests
-(430 passed, two opt-in connection checks skipped), 93.27% overall line coverage,
-and 100% line coverage for the new recurrence and series classes.
+Verification on 2026-12-29: `bash scripts/verify-db.sh` passed with 434 tests
+(432 passed, two opt-in connection checks skipped) and 93.24% overall line coverage,
+including the defensive monthly expansion guard and its regression tests.
 `node scripts/test-web-booking.cjs` passed all 38 tests. The isolated browser workflow
 also passed all scenarios using the installed Playwright Chromium via `WEB_BROWSER_BIN`.
 The initial browser attempt was blocked by missing NSS/NSPR libraries; downloading
