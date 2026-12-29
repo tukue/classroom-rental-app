@@ -118,18 +118,17 @@ Verification evidence: the isolated PostgreSQL 17 integration suite and Maven Ja
 
 See [web optimistic locking](optimistic-locking.md) for the version-column migration, conflict handling, transaction behavior, and PostgreSQL concurrency verification.
 
-## Future feature — Add equipment through the web UI
+## Equipment catalog management
 
-Status: planned; outside the completed phase 3 scope.
+Administrators can add equipment types from the Classrooms tab through `POST /api/equipment`.
+The application validates and normalizes names, prevents duplicate catalog entries, and
+refreshes suggestions for classroom configuration and room search. Adding a catalog entry
+and assigning it to a classroom are separate actions. Staff can read and search the catalog;
+creation requires an administrator session and CSRF token.
 
-Equipment types are database records rather than enum constants. The future implementation should allow a user to add another type through the app without editing Java code or SQL seed files. A proposed `POST /api/equipment` operation would create one validated catalog entry; it is not an implemented endpoint today. Adding an entry and assigning it to a classroom are separate actions.
-
-- Add an **Add equipment** form to the Classrooms area so users can extend the catalog without editing SQL seed files.
-- Validate and normalize equipment names, reject duplicates with a clear message, and persist accepted entries through an application service and JDBC repository.
-- Refresh the classroom and booking equipment suggestions after saving. Preserve the entered name on failure and prevent repeated submissions.
-- Cover registration, validation, duplicate handling, persistence, and refreshed suggestions with API, database, and browser tests; keep the existing 90% coverage gate.
-
-Do not add specific equipment to the default catalog as part of this task. Users choose the catalog entries they need.
+Web writes use an application service and a dedicated JPA creation port over the existing
+equipment table. The console keeps its read-only JDBC equipment adapter. See
+[equipment catalog management](equipment-catalog.md) for API, transaction, and verification details.
 
 ## Separate pre-deployment task — TypeScript frontend migration
 

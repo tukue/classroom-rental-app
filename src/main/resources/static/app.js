@@ -6,7 +6,8 @@ function activateTab(tab) {
   document.querySelector(`nav button[data-tab="${tab}"]`).classList.add('active');
   $(tab).classList.add('active');
   if (tab === 'customers') loadCustomers();
-  if (tab === 'classrooms') loadClassrooms();
+  if (tab === 'classrooms') { loadClassrooms(); loadEquipmentCatalog(); }
+  if (tab === 'search') loadEquipmentCatalog();
   if (tab === 'schedule') scopeChanged();
   if (tab === 'accounts' && isAdmin()) loadStaffAccounts();
   document.querySelectorAll('nav button').forEach(button => {
@@ -105,21 +106,49 @@ function requireFutureBookingStart(startsAt) {
 }
 
 /* ---------- Equipment catalog ---------- */
+let equipmentCatalog = [];
+let equipmentCatalogVersion = 0;
+function renderEquipmentCatalog() {
+  const names = equipmentCatalog.map(item => item.name).sort((a, b) => a.localeCompare(b));
+  $('equipment-options').innerHTML = names.map(name => `<option value="${esc(name)}"></option>`).join('');
+  const hint = names.length ? 'Available: ' + names.join(', ') + '. Separate multiple items with commas.'
+    : 'No equipment registered. Leave this field empty.';
+  $('r-equipment-hint').textContent = hint;
+  $('s-equipment-hint').textContent = hint;
+}
 async function loadEquipmentCatalog() {
+  const version = ++equipmentCatalogVersion;
   $('equipment-retry').hidden = true;
   try {
     const items = await api('/api/equipment');
-    const names = items.map(item => item.name).sort((a, b) => a.localeCompare(b));
-    $('equipment-options').innerHTML = names.map(name => `<option value="${esc(name)}"></option>`).join('');
-    const hint = names.length ? 'Available: ' + names.join(', ') + '. Separate multiple items with commas.'
-      : 'No equipment registered. Leave this field empty.';
-    $('r-equipment-hint').textContent = hint;
-    $('s-equipment-hint').textContent = hint;
+    if (version !== equipmentCatalogVersion) return false;
+    equipmentCatalog = items;
+    renderEquipmentCatalog();
+    return true;
   } catch (_) {
+    if (version !== equipmentCatalogVersion) return false;
     $('r-equipment-hint').textContent = 'Equipment list unavailable. Use Reload equipment list to retry.';
     $('s-equipment-hint').textContent = $('r-equipment-hint').textContent;
     $('equipment-retry').hidden = false;
+    return false;
   }
+}
+async function createEquipment() {
+  if (!isAdmin() || $('eq-submit').disabled || !$('equipment-form').reportValidity()) return;
+  $('eq-submit').disabled = true;
+  hide('eq-msg');
+  try {
+    const created = await api('/api/equipment', {method:'POST', body:JSON.stringify({name:$('eq-name').value.trim()})});
+    ++equipmentCatalogVersion;
+    equipmentCatalog = [...equipmentCatalog.filter(item => item.id !== created.id), created];
+    renderEquipmentCatalog();
+    $('eq-name').value = '';
+    const refreshed = await loadEquipmentCatalog();
+    show('eq-msg', `Equipment ${created.name} added. ` + (refreshed
+      ? 'Assign it to a classroom to make it available for bookings.'
+      : 'Use Reload equipment list to refresh suggestions.'), true);
+  } catch (error) { show('eq-msg', error.message, false); }
+  finally { $('eq-submit').disabled = false; }
 }
 
 /* ---------- Customers ---------- */
@@ -645,10 +674,12 @@ async function initialize() {
   try {
     currentAccount = await api('/api/auth/me');
     $('classroom-admin').hidden = !isAdmin();
+    $('equipment-admin').hidden = !isAdmin();
     $('accounts-tab').hidden = !isAdmin();
     await Promise.all([loadCustomers(), loadEquipmentCatalog()]);
   } catch (error) {
     $('classroom-admin').hidden = true;
+    $('equipment-admin').hidden = true;
     show('session-msg', error.message, false);
   }
 }

@@ -21,7 +21,7 @@ The application uses a `Europe/Stockholm` clock with automatic daylight-saving c
 - [Feature-by-feature implementation plan](docs/implementation-plan.md)
 - [Gradual Spring Boot web application plan](docs/spring-boot-migration-plan.md)
 - [Separate pre-deployment TypeScript migration task](docs/spring-boot-migration-plan.md#separate-pre-deployment-task--typescript-frontend-migration)
-- [Future feature: add equipment through the web UI](docs/spring-boot-migration-plan.md#future-feature--add-equipment-through-the-web-ui)
+- [Equipment catalog management](docs/equipment-catalog.md)
 - [Prioritized improvements and their impact](IMPROVEMENTS.md)
 
 ## Implementation assessment
@@ -374,7 +374,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-29): **93.24% line coverage (92% gate passed)** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
+Latest full verification (2026-12-29): **93.69% line coverage (92% gate passed)** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 
@@ -487,6 +487,15 @@ Authenticated staff and administrators can cancel and reschedule bookings while 
 history. Cancellation retains the booking and releases its slot; rescheduling checks overlaps
 and requires the latest booking version. See [the booking lifecycle API](docs/booking-lifecycle.md)
 for routes, request formats and migration details.
+
+## Equipment catalog
+
+Administrators can add equipment types in the Classrooms tab. New types immediately appear
+in classroom and room-search suggestions; assign a type to the rooms that actually have it.
+Names are normalized and duplicates are rejected. Staff retain read/search access.
+See [equipment catalog management](docs/equipment-catalog.md) for the API and validation rules.
+
+## Recurring bookings
 
 Recurring daily, weekly and monthly bookings are available through the staff/admin series API.
 See [recurring bookings](docs/recurring-bookings.md) for payloads, calendar rules, atomic conflict
