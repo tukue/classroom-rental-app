@@ -266,3 +266,8 @@ versions. PostgreSQL records history snapshots in the same transaction, includin
 inserts. Cancelled bookings remain stored and release their time slots in both adapters.
 See [booking cancellation, rescheduling and history](booking-lifecycle.md) for API, schema,
 concurrency, migration and verification details.
+
+Recurring booking creation and future cancellation use a web application service transaction
+spanning the existing booking/lifecycle ports and a JPA series metadata adapter. The console
+continues to use JDBC. See [recurring bookings](recurring-bookings.md) for rule semantics,
+API contracts, migration and transaction behavior.

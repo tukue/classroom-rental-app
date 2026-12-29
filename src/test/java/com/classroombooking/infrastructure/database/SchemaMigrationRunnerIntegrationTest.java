@@ -166,6 +166,9 @@ class SchemaMigrationRunnerIntegrationTest {
             // Recreate the deployed V2 state: customer numbers exist; accounts do not yet exist.
             try (Connection connection = schemaConnections(schema).openConnection();
                  Statement statement = connection.createStatement()) {
+                statement.execute("DROP TABLE booking_series_occurrences");
+                statement.execute("DROP TABLE booking_series");
+                statement.execute("DELETE FROM schema_migrations WHERE version = 7");
                 statement.execute("DROP TRIGGER bookings_history ON bookings");
                 statement.execute("DROP FUNCTION record_booking_history()");
                 statement.execute("DROP TABLE booking_history");

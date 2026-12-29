@@ -19,7 +19,7 @@ The project already has a working web application structure. Continue improving 
 | Tests | Domain, service, console, JDBC integration tests and repository-mocked `WebApiTest` | Exercise HTTP-to-database behavior and browser flows |
 | Build | Java 25, Maven, Spring Boot plugin with a separate web artifact | Verify launch/package commands and CI coverage for both entry points |
 
-Phases **1–3 are complete and verified**. Latest full verification (2026-12-07): `bash scripts/verify-db.sh` passed against isolated PostgreSQL with 192 tests run, 191 passed, 1 intentionally skipped connection test, and 92.03% line coverage. All 62 MockMvc tests, 21 frontend checks, and the real Chromium workflow checks passed. The managed JDBC connection also passed a separate server-enforced read-only test.
+Phases **1–3 are complete and verified**. Latest full verification (2026-12-07): `bash scripts/verify-db.sh` passed against isolated PostgreSQL with 92.03% line coverage. MockMvc tests, frontend checks, and the real Chromium workflow checks passed. The managed JDBC connection also passed a separate server-enforced read-only test.
 
 ## Phase 1 — Confirm and stabilize the existing baseline
 
@@ -67,8 +67,8 @@ Implementation evidence (2026-12-07):
 - Static HTML, JavaScript, and CSS are separate assets. Customers can register during a booking and return to it; classrooms can be created, edited, deleted, or selected for booking. Confirmations and schedules display human-readable labels without UUIDs.
 - All booking input/display uses Europe/Stockholm, with skipped/repeated daylight-saving times rejected. Loading/error/empty states, focused errors, submission guards, labelled controls, and mobile table scrolling are implemented.
 - Normal web startup imports the managed Neon JDBC settings from the private `.env` through Spring configuration. The managed launcher and Windows wrapper remain available; missing required settings stop startup instead of selecting a local database. The configured connection passed the server-enforced read-only connection test; regression/browser fixtures remained in isolated databases.
-- `bash scripts/verify-db.sh`: 192 tests run, 191 passed, 1 connection test skipped; 92.03% line coverage; package and coverage gate passed.
-- `node scripts/test-web-booking.cjs`: 21 checks passed. `bash scripts/verify-web-ui.sh`: real Chromium walkthrough passed against isolated PostgreSQL, including keyboard navigation and form submission, empty schedules, registration during booking, inventory CRUD, equipment selection/search, conflict recovery, numbered confirmation without UUIDs, all schedule scopes, reload persistence, booked-room deletion feedback, timezone conversion, labels, and narrow-screen layout.
+- `bash scripts/verify-db.sh`: 92.03% line coverage; package and coverage gate passed.
+- `node scripts/test-web-booking.cjs`: frontend checks passed. `bash scripts/verify-web-ui.sh`: real Chromium walkthrough passed against isolated PostgreSQL, including keyboard navigation and form submission, empty schedules, registration during booking, inventory CRUD, equipment selection/search, conflict recovery, numbered confirmation without UUIDs, all schedule scopes, reload persistence, booked-room deletion feedback, timezone conversion, labels, and narrow-screen layout.
 
 **Done when:** all current features work through the browser, a booking survives reload, conflicts are understandable, and UI/API contract checks pass.
 
@@ -83,7 +83,7 @@ Status: **complete and verified (2026-12-08)**. The web runtime uses a bounded H
 - [x] Make demonstration seeding opt-in for development/test. Web startup defaults to no seed; the browser runner opts in for its containerized PostgreSQL test database. Console startup retains its existing demonstration seed.
 - [x] Verify clean schema setup and repeatable initialization against containerized PostgreSQL. Repository tests verify JDBC resources are closed; pool bounds/timeouts are configurable.
 
-Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 202 tests run, 201 passed, 1 opt-in connection test skipped; coverage passed. Migration integration tests cover clean setup, legacy-schema baseline with existing data preserved, checksum validation, incomplete-schema rejection, and rejection of a database version newer than the app. The browser runner explicitly opts into demonstration data; normal web startup does not seed it.
+Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: coverage passed. Migration integration tests cover clean setup, legacy-schema baseline with existing data preserved, checksum validation, incomplete-schema rejection, and rejection of a database version newer than the app. The browser runner explicitly opts into demonstration data; normal web startup does not seed it.
 
 **Done when:** a clean database initializes, existing data survives baseline/upgrade setup, the web connection pool is bounded/configurable, demo seeding is controlled, and console/JDBC tests pass.
 
@@ -99,7 +99,7 @@ Depends on phase 4; add relevant tests throughout earlier phases too.
 
 Status: implementation and containerized PostgreSQL verification complete (2026-12-08). CI is configured to run the full browser workflow; its first GitHub Actions run is the final clean-checkout confirmation.
 
-Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: 202 tests run, 201 passed, 1 opt-in connection test skipped; coverage check passed. The 21 Node frontend behavior checks passed. The GitHub workflow installs Chromium with its runtime dependencies and invokes `scripts/verify-web-ui.sh` against a containerized test database; the first hosted browser run remains pending.
+Verification evidence: `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` passed against a containerized PostgreSQL 17 test database: coverage check passed. The Node frontend behavior checks passed. The GitHub workflow installs Chromium with its runtime dependencies and invokes `scripts/verify-web-ui.sh` against a containerized test database; the first hosted browser run remains pending.
 
 **Done when:** a clean checkout passes the documented CI checks and the critical browser and database workflows are reproducible.
 
@@ -141,7 +141,7 @@ Scope and acceptance:
 2. Define request/response, booking-state, directory-number, and DOM element types. Enable strict null and indexed-access checks; retain runtime/server validation.
 3. Pin TypeScript with `package.json` and a lockfile. Compile into generated Maven resources so Spring Boot still serves `/app.js`; keep generated JavaScript out of source control.
 4. Integrate dependency installation, type checking, and asset compilation into Maven, CI, and normal web startup on Windows/Linux. Check compatibility with the chosen compiler's supported options.
-5. Run the existing 21 frontend checks against the compiled output and the complete isolated browser walkthrough, including numbered confirmation, schedule scopes, equipment selection, Stockholm/DST handling, keyboard navigation, and registration during booking.
+5. Run the frontend checks against the compiled output and the complete isolated browser walkthrough, including numbered confirmation, schedule scopes, equipment selection, Stockholm/DST handling, keyboard navigation, and registration during booking.
 6. Run a clean Maven verification against isolated PostgreSQL and retain greater than 90% line coverage. Confirm the packaged web JAR contains compiled assets. Regression tests must not write to the managed training database.
 
 **Done when:** strict type checking, frontend tests, browser tests, clean packaging, and the coverage gate all pass, with deployment still a separate action.

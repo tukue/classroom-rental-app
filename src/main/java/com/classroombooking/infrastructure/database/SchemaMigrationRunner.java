@@ -25,7 +25,8 @@ public final class SchemaMigrationRunner {
             new Migration(5, "Add optimistic locking to mutable web records",
                     "/db/migrations/V5__optimistic_locking.sql"),
             new Migration(6, "Preserve booking cancellation and rescheduling history",
-                    "/db/migrations/V6__booking_lifecycle.sql"));
+                    "/db/migrations/V6__booking_lifecycle.sql"),
+            new Migration(7, "Group recurring bookings into series", "/db/migrations/V7__booking_series.sql"));
 
     private final ConnectionFactory connectionFactory;
 
