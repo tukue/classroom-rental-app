@@ -140,6 +140,9 @@ class WebApiTest {
     private com.classroombooking.domain.repository.BookingLifecycleRepository bookingLifecycleRepository;
 
     @MockitoBean
+    private com.classroombooking.domain.repository.BookingSeriesRepository bookingSeriesRepository;
+
+    @MockitoBean
     private BookingScheduleRepository bookingScheduleRepository;
 
     @MockitoBean

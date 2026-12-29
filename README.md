@@ -374,7 +374,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-08): **202 tests run, 201 passed, 1 opt-in connection test skipped; coverage check passed** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
+Latest full verification (2026-12-29): **93.69% line coverage (92% gate passed)** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 
@@ -399,7 +399,7 @@ bash scripts/verify-web-ui.sh
 
 This builds and starts a separate web app on a random localhost port and cleans up its app process and test database afterward. It requires Java 25, Maven, Docker Compose, Node.js 22+, and Chromium with its Linux runtime libraries. It uses Alice/Alex fixtures and leaves the development database untouched. Optional `WEB_SMOKE_SCREENSHOT` saves a mobile schedule screenshot. The headless browser runs with the browser timezone set to Los Angeles to check that displayed booking times still use Stockholm.
 
-The JavaScript checks execute the shipped code with DOM/fetch adapters and Alice customer fixtures. The 21 checks cover numbered room/customer selection, request payloads, duplicate-submission prevention, stale searches, empty customer lists, registration during booking, equipment catalog/retry, conflicts, and persistent confirmation. They do not replace a real-browser visual or accessibility check.
+The JavaScript checks execute the shipped code with DOM/fetch adapters and Alice customer fixtures. The checks cover numbered room/customer selection, request payloads, duplicate-submission prevention, stale searches, empty customer lists, registration during booking, equipment catalog/retry, conflicts, and persistent confirmation. They do not replace a real-browser visual or accessibility check.
 
 Run the console customer-booking flow tests without starting PostgreSQL:
 
@@ -494,3 +494,9 @@ Administrators can add equipment types in the Classrooms tab. New types immediat
 in classroom and room-search suggestions; assign a type to the rooms that actually have it.
 Names are normalized and duplicates are rejected. Staff retain read/search access.
 See [equipment catalog management](docs/equipment-catalog.md) for the API and validation rules.
+
+## Recurring bookings
+
+Recurring daily, weekly and monthly bookings are available through the staff/admin series API.
+See [recurring bookings](docs/recurring-bookings.md) for payloads, calendar rules, atomic conflict
+handling, and individual or future-series cancellation.

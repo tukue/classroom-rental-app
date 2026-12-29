@@ -218,7 +218,7 @@ class WebDatabaseIntegrationTest {
         assertEquals(contact, bookingUserRepository.findById(contact.id()).orElseThrow());
         assertEquals(contact, bookingUserRepository.findByEmail(contactEmail).orElseThrow());
 
-        OffsetDateTime startsAt = OffsetDateTime.now().plusDays(2).withSecond(0).withNano(0);
+        OffsetDateTime startsAt = OffsetDateTime.now(java.time.ZoneOffset.UTC).plusDays(2).withSecond(0).withNano(0);
         Booking booking = new Booking(UUID.randomUUID(), customer.id(), contact.id(), room.id(),
                 startsAt, startsAt.plusHours(1), "ORM booking");
         Booking saved = bookingRepository.save(booking, contact);

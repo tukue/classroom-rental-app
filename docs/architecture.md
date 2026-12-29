@@ -267,6 +267,11 @@ inserts. Cancelled bookings remain stored and release their time slots in both a
 See [booking cancellation, rescheduling and history](booking-lifecycle.md) for API, schema,
 concurrency, migration and verification details.
 
+Recurring booking creation and future cancellation use a web application service transaction
+spanning the existing booking/lifecycle ports and a JPA series metadata adapter. The console
+continues to use JDBC. See [recurring bookings](recurring-bookings.md) for rule semantics,
+API contracts, migration and transaction behavior.
+
 Equipment catalog creation follows controller → application service → dedicated domain write
 port → JPA adapter. The adapter owns a transaction-scoped PostgreSQL advisory lock covering
 case-insensitive duplicate detection and insertion. Existing catalog reads and console JDBC

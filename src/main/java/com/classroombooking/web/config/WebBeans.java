@@ -1,5 +1,6 @@
 package com.classroombooking.web.config;
 
+import com.classroombooking.application.booking.BookingSeriesService;
 import com.classroombooking.application.booking.BookingScheduleService;
 import com.classroombooking.application.booking.BookingService;
 import com.classroombooking.application.booking.BookingLifecycleService;
@@ -9,6 +10,7 @@ import com.classroombooking.application.equipment.EquipmentCatalogService;
 import com.classroombooking.application.roomsearch.RoomRequirementsFactory;
 import com.classroombooking.application.roomsearch.RoomSearchService;
 import com.classroombooking.domain.repository.BookingAvailabilityRepository;
+import com.classroombooking.domain.repository.BookingSeriesRepository;
 import com.classroombooking.domain.repository.BookingRepository;
 import com.classroombooking.domain.repository.BookingLifecycleRepository;
 import com.classroombooking.domain.repository.BookingScheduleRepository;
@@ -20,6 +22,7 @@ import com.classroombooking.domain.repository.EquipmentCatalogRepository;
 import com.classroombooking.infrastructure.database.ConnectionFactory;
 import com.classroombooking.infrastructure.database.DatabaseInitializer;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingAvailabilityRepository;
+import com.classroombooking.infrastructure.persistence.jpa.JpaBookingSeriesRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingLifecycleRepository;
 import com.classroombooking.infrastructure.persistence.jpa.JpaBookingScheduleRepository;
@@ -52,7 +55,9 @@ import org.springframework.boot.autoconfigure.domain.EntityScan;
 @Import({JpaBookingAvailabilityRepository.class, JpaBookingRepository.class,
         JpaBookingScheduleRepository.class, JpaBookingUserRepository.class,
         JpaBookingLifecycleRepository.class,
-        JpaClassroomRepository.class, JpaCustomerRepository.class, JpaEquipmentRepository.class, JpaEquipmentCatalogRepository.class})
+        JpaBookingSeriesRepository.class,
+        JpaClassroomRepository.class, JpaCustomerRepository.class,
+        JpaEquipmentRepository.class, JpaEquipmentCatalogRepository.class})
 public class WebBeans {
 
     /** Schema migrations must complete before Hibernate validates the database schema. */
@@ -101,6 +106,13 @@ public class WebBeans {
                     "Database initialization failed. Check its configuration and logs.", exception);
         }
         return initializer;
+    }
+
+    @Bean
+    BookingSeriesService bookingSeriesService(
+            BookingService bookings, BookingSeriesRepository series,
+            BookingLifecycleRepository lifecycle, Clock bookingClock) {
+        return new BookingSeriesService(bookings, series, lifecycle, bookingClock);
     }
 
     @Bean
