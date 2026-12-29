@@ -46,9 +46,10 @@ class LoginAttemptThrottleTest {
     @Test
     void fullCapacityEvictsLeastRecentlyUsedKeyInsteadOfBlockingAllNewLogins() {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-28T12:00:00Z"));
-        LoginAttemptThrottle throttle = new LoginAttemptThrottle(1, Duration.ofMinutes(15), Duration.ofMinutes(5),
+        LoginAttemptThrottle throttle = new LoginAttemptThrottle(2, Duration.ofMinutes(15), Duration.ofMinutes(5),
                 2, clock);
 
+        throttle.recordFailure("blocked@example.test", "192.0.2.1");
         throttle.recordFailure("blocked@example.test", "192.0.2.1");
         throttle.recordFailure("other@example.test", "192.0.2.2");
         assertTrue(throttle.isBlocked("blocked@example.test", "192.0.2.1"));
