@@ -34,7 +34,7 @@ public final class LoginAttemptThrottle {
         Instant now = clock.instant();
         removeExpired(now);
         AttemptState state = attempts.get(key(username, remoteAddress));
-        if (state == null) return attempts.size() >= maxTrackedKeys;
+        if (state == null) return false;
         return state.blockedUntil() != null && now.isBefore(state.blockedUntil());
     }
 
@@ -43,9 +43,12 @@ public final class LoginAttemptThrottle {
         removeExpired(now);
         Key key = key(username, remoteAddress);
         AttemptState current = attempts.get(key);
-        if (current == null && attempts.size() >= maxTrackedKeys) return;
         if (current != null && current.blockedUntil() != null && now.isBefore(current.blockedUntil())) {
             return;
+        }
+
+        if (current == null && attempts.size() >= maxTrackedKeys) {
+            attempts.remove(attempts.keySet().iterator().next());
         }
 
         int failures = current == null || !now.isBefore(current.windowStartedAt().plus(failureWindow))
