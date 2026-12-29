@@ -49,7 +49,8 @@ Run `bash scripts/verify-db.sh`, `node scripts/test-web-booking.cjs`, and
 Verification on 2026-12-29: `bash scripts/verify-db.sh` passed with 432 tests
 (430 passed, two opt-in connection checks skipped), 93.27% overall line coverage,
 and 100% line coverage for the new recurrence and series classes.
-`node scripts/test-web-booking.cjs` passed all 38 tests. The browser workflow was
-attempted using the installed Playwright Chromium via `WEB_BROWSER_BIN`; application
-build/startup succeeded, but Chromium could not launch because `libnspr4.so` is missing.
-The browser check must pass in a provisioned environment before opening a PR.
+`node scripts/test-web-booking.cjs` passed all 38 tests. The isolated browser workflow
+also passed all scenarios using the installed Playwright Chromium via `WEB_BROWSER_BIN`.
+The initial browser attempt was blocked by missing NSS/NSPR libraries; downloading
+`libnspr4` and `libnss3`, extracting them under `/tmp`, and setting `LD_LIBRARY_PATH`
+resolved the environment dependency without changing system packages or repository code.
