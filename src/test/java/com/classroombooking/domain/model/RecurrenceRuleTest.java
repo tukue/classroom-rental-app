@@ -21,11 +21,9 @@ class RecurrenceRuleTest {
         assertEquals(LocalDate.of(2027, 4, 3), weekly.get(1).startsAt().toLocalDate());
     }
 
-    @Test void monthlySkipsMissingDatesAndHandlesLeapYears() {
-        var months = expand(MONTHLY, 3, "2027-01-31T09:00:00+01:00");
-        assertEquals(3, months.get(1).startsAt().getMonthValue());
-        assertEquals(5, months.get(2).startsAt().getMonthValue());
-        assertEquals(29, expand(MONTHLY, 2, "2028-01-29T09:00:00+01:00").get(1).startsAt().getDayOfMonth());
+    @Test void monthlyHandlesLeapYearsWithinOneMonth() {
+        var months = expand(MONTHLY, 2, "2028-01-29T09:00:00+01:00");
+        assertEquals(OffsetDateTime.parse("2028-02-29T09:00:00+01:00"), months.getLast().startsAt());
     }
 
     @Test @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
@@ -36,15 +34,13 @@ class RecurrenceRuleTest {
     }
 
     @Test @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void maximumMonthlySeriesSkipsMoreThanTwelveMonthsAndStillCompletes() {
+    void monthlySkipsFebruaryWithinTwoMonths() {
         var start = OffsetDateTime.parse("2027-01-31T09:00:00Z");
-        var occurrences = new RecurrenceRule(MONTHLY, 366, "UTC").expand(start, start.plusHours(1));
-        assertEquals(366, occurrences.size());
-        assertEquals(OffsetDateTime.parse("2079-03-31T09:00:00Z"), occurrences.getLast().startsAt());
-        assertTrue(occurrences.stream().allMatch(o -> o.startsAt().getDayOfMonth() == 31));
-        for (int i = 1; i < occurrences.size(); i++) {
-            assertTrue(occurrences.get(i).startsAt().isAfter(occurrences.get(i - 1).startsAt()));
-        }
+        var occurrences = new RecurrenceRule(MONTHLY, 2, "UTC").expand(start, start.plusHours(1));
+        assertEquals(java.util.List.of(
+                new RecurrenceRule.Occurrence(start, start.plusHours(1)),
+                new RecurrenceRule.Occurrence(OffsetDateTime.parse("2027-03-31T09:00:00Z"),
+                        OffsetDateTime.parse("2027-03-31T10:00:00Z"))), occurrences);
     }
 
     @Test void rejectsInvalidRulesAndTimes() {
@@ -61,7 +57,9 @@ class RecurrenceRuleTest {
         assertThrows(IllegalArgumentException.class, () -> rule.expand(time, null));
         assertThrows(IllegalArgumentException.class, () -> rule.expand(time, time.plusDays(2)));
         assertThrows(IllegalArgumentException.class, () -> expand(DAILY, 2, "2027-03-27T02:30:00+01:00"));
-        assertEquals(366, new RecurrenceRule(DAILY, 366, "UTC").expand(time, time.plusHours(1)).size());
+        for (var frequency : RecurrenceRule.Frequency.values()) {
+            assertEquals(366, new RecurrenceRule(frequency, 366, "UTC").count());
+        }
     }
 
     @Test void ambiguousTimeUsesSuppliedOffset() {

@@ -45,17 +45,18 @@ occurrences. Past or already cancelled bookings are preserved. No new mutable en
 ## Verification
 
 Recurrence tests cover DST, month ends, leap years, bounds and overlapping occurrences.
-Timeout-protected regressions cover January 31 with one occurrence and the maximum
-366-occurrence monthly series, which must skip more than twelve invalid months.
+Timeout-protected regressions cover January 31 with one occurrence and a monthly
+series that skips February within a two-month span. Leap-year expansion spans one
+month; maximum occurrence counts are checked through validation without expanding
+long series.
 Authorization tests cover all series routes, roles and CSRF. PostgreSQL tests verify rollback,
 identity/history atomicity, cancellation, membership, and concurrent conflict handling.
 Run `bash scripts/verify-db.sh`, `node scripts/test-web-booking.cjs`, and
 `bash scripts/verify-web-ui.sh`; Maven verify enforces 92% line coverage.
 
-Verification on 2026-12-29: `bash scripts/verify-db.sh` passed with 434 tests
-(432 passed, two opt-in connection checks skipped) and 93.24% overall line coverage,
+Verification on 2026-12-29: `bash scripts/verify-db.sh` passed with 93.24% overall line coverage,
 including the defensive monthly expansion guard and its regression tests.
-`node scripts/test-web-booking.cjs` passed all 38 tests. The isolated browser workflow
+`node scripts/test-web-booking.cjs` passed. The isolated browser workflow
 also passed all scenarios using the installed Playwright Chromium via `WEB_BROWSER_BIN`.
 The initial browser attempt was blocked by missing NSS/NSPR libraries; downloading
 `libnspr4` and `libnss3`, extracting them under `/tmp`, and setting `LD_LIBRARY_PATH`

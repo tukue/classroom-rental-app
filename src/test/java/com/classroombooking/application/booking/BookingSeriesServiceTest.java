@@ -32,6 +32,25 @@ class BookingSeriesServiceTest {
         verify(bookings, times(3)).createBooking(any(), eq("operator"));
     }
 
+    @Test void rejectsPastSeriesBeforeAnyPersistenceWrites() {
+        var reservations = mock(BookingRepository.class);
+        var users = mock(BookingUserRepository.class);
+        var rooms = mock(ClassroomRepository.class);
+        var customers = mock(CustomerRepository.class);
+        var clock = Clock.fixed(start.toInstant(), ZoneOffset.UTC);
+        var realBookings = new BookingService(reservations, users, rooms, customers, clock);
+        var realSeries = new BookingSeriesService(realBookings, repository, lifecycle, clock);
+        for (var past : List.of(start.minusDays(1), start.minusNanos(1),
+                start.minusMinutes(1).withOffsetSameInstant(ZoneOffset.ofHours(1)))) {
+            var pastRequest = new BookingRequest(id, "Alice", "alice@example.test", id, past,
+                    past.plusHours(1), request.requirements(), "recurring");
+            var failure = assertThrows(IllegalArgumentException.class,
+                    () -> realSeries.create(pastRequest, rule, "operator"));
+            assertEquals("Booking start must not be in the past.", failure.getMessage());
+        }
+        verifyNoInteractions(reservations, users, rooms, customers, repository, lifecycle);
+    }
+
     @Test void stopsOnConflict() {
         when(bookings.createBooking(any(), anyString())).thenThrow(new BookingDuplicateException("conflict"));
         assertThrows(BookingDuplicateException.class, () -> service.create(request, rule, "operator"));

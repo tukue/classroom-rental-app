@@ -374,7 +374,7 @@ docker compose down
 
 ## Tests and coverage
 
-Latest full verification (2026-12-29): **434 tests run, 432 passed, 2 opt-in connection tests skipped; 93.24% line coverage (92% gate passed)** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
+Latest full verification (2026-12-29): **93.24% line coverage (92% gate passed)** using `mvn --batch-mode --no-transfer-progress -Ddb.integration=true clean verify` against a containerized PostgreSQL 17 test database. The suite includes `WebApiTest` (MockMvc, mocked repositories — no database required), `WebDatabaseIntegrationTest` (real HTTP and PostgreSQL), and custom migration tests for clean setup, existing-schema baseline/data preservation, checksum verification, partial-schema rejection, and newer-version rejection.
 
 For a full local verification with Java 25, Maven, Docker, and Docker Compose installed:
 
@@ -399,7 +399,7 @@ bash scripts/verify-web-ui.sh
 
 This builds and starts a separate web app on a random localhost port and cleans up its app process and test database afterward. It requires Java 25, Maven, Docker Compose, Node.js 22+, and Chromium with its Linux runtime libraries. It uses Alice/Alex fixtures and leaves the development database untouched. Optional `WEB_SMOKE_SCREENSHOT` saves a mobile schedule screenshot. The headless browser runs with the browser timezone set to Los Angeles to check that displayed booking times still use Stockholm.
 
-The JavaScript checks execute the shipped code with DOM/fetch adapters and Alice customer fixtures. The 21 checks cover numbered room/customer selection, request payloads, duplicate-submission prevention, stale searches, empty customer lists, registration during booking, equipment catalog/retry, conflicts, and persistent confirmation. They do not replace a real-browser visual or accessibility check.
+The JavaScript checks execute the shipped code with DOM/fetch adapters and Alice customer fixtures. The checks cover numbered room/customer selection, request payloads, duplicate-submission prevention, stale searches, empty customer lists, registration during booking, equipment catalog/retry, conflicts, and persistent confirmation. They do not replace a real-browser visual or accessibility check.
 
 Run the console customer-booking flow tests without starting PostgreSQL:
 
